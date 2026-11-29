@@ -1,0 +1,61 @@
+import React from 'react';
+import { BrowserRouter, Navigate, Route, Routes, useLocation } from 'react-router-dom';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { AppShell } from './components/layout/AppShell';
+import { useTelemetryConnection } from './hooks/useTelemetryConnection';
+import { Dashboard } from './pages/Dashboard';
+import { MotionControl } from './pages/MotionControl';
+import { TeachPoints } from './pages/TeachPoints';
+import { Gripper } from './pages/Gripper';
+import { AIMCP } from './pages/AIMCP';
+import { Settings } from './pages/Settings';
+
+const queryClient = new QueryClient({
+  defaultOptions: {
+    queries: {
+      retry: 1,
+      refetchOnWindowFocus: false,
+    },
+  },
+});
+
+const ROUTE_TITLES: Record<string, string> = {
+  '/': 'Dashboard',
+  '/motion': 'Motion',
+  '/positions': 'Teach Points',
+  '/gripper': 'Gripper',
+  '/ai-mcp': 'AI / MCP',
+  '/settings': 'Settings',
+};
+
+const AppRoutes: React.FC = () => {
+  const telemetry = useTelemetryConnection();
+  const location = useLocation();
+  const pageTitle = ROUTE_TITLES[location.pathname] ?? 'FR5 Control Center';
+
+  return (
+    <AppShell pageTitle={pageTitle} telemetry={telemetry}>
+      <Routes>
+        <Route path="/" element={<Dashboard telemetry={telemetry} />} />
+        <Route path="/motion" element={<MotionControl />} />
+        <Route path="/positions" element={<TeachPoints />} />
+        <Route path="/gripper" element={<Gripper />} />
+        <Route path="/ai-mcp" element={<AIMCP />} />
+        <Route path="/settings" element={<Settings />} />
+        <Route path="*" element={<Navigate to="/" replace />} />
+      </Routes>
+    </AppShell>
+  );
+};
+
+export const App: React.FC = () => {
+  return (
+    <QueryClientProvider client={queryClient}>
+      <BrowserRouter>
+        <AppRoutes />
+      </BrowserRouter>
+    </QueryClientProvider>
+  );
+};
+
+export default App;

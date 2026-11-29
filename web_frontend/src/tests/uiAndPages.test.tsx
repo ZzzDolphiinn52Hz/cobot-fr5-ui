@@ -1,0 +1,230 @@
+import { act, render, screen, waitFor } from '@testing-library/react';
+import { MemoryRouter } from 'react-router-dom';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { MotionControl } from '../pages/MotionControl';
+import { TeachPoints } from '../pages/TeachPoints';
+import { Gripper } from '../pages/Gripper';
+import { AIMCP } from '../pages/AIMCP';
+import { Header } from '../components/layout/Header';
+import { JointTelemetry } from '../components/telemetry/JointTelemetry';
+import { robotApi } from '../services/robotApi';
+import { useRobotStore } from '../stores/robotStore';
+import { useConnectionStore } from '../stores/connectionStore';
+
+describe('Industrial HMI Components & Safety-Locked Pages', () => {
+  beforeEach(() => {
+    useConnectionStore.setState({
+      backendReachable: true,
+      wsState: 'connected',
+      reconnectAttempts: 0,
+      sequenceGaps: 0,
+      wsMessageCount: 1,
+      lastWsMessageAt: null,
+      lastApiError: null,
+      lastRequestId: null,
+    });
+    useRobotStore.setState({
+      systemInfo: null,
+      status: {
+        ...useRobotStore.getState().status,
+        connected: true,
+        stale: false,
+        driver: 'mock',
+        controller_ip: '127.0.0.1',
+        joints_deg: [-131.564, -89.893, -116.662, -56.395, 92.082, -43.141],
+        tcp_mm_deg: [-110.2, 412.5, 320.1, -90.0, 0.0, 45.0],
+        flange_pose_mm_deg: [-110.2, 412.5, 419.1, -90.0, 0.0, 45.0],
+        gripper: 'disabled_not_verified',
+        motion_supported: false,
+        robot_mode: 'manual',
+        host_freshness: 'fresh',
+        controller_freshness: 'unknown',
+      },
+    });
+  });
+
+  it('renders Header with non-safety disclaimer and MOCK badge', () => {
+    render(
+      <MemoryRouter future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
+        <Header
+          pageTitle="Dashboard"
+          onConnect={vi.fn().mockResolvedValue(undefined)}
+          onDisconnect={vi.fn().mockResolvedValue(undefined)}
+          onRefresh={vi.fn().mockResolvedValue(undefined)}
+          actionBusy={false}
+          actionError={null}
+        />
+      </MemoryRouter>
+    );
+    expect(screen.getByText('Dashboard')).toBeInTheDocument();
+    expect(screen.getByText(/MOCK — NO PHYSICAL MOTION/i)).toBeInTheDocument();
+    expect(screen.getByText(/not safety-rated/i)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /^Connect$/i })).toBeDisabled();
+    expect(screen.getByRole('button', { name: /^Disconnect$/i })).toBeEnabled();
+  });
+
+  it('shows FAIRINO — READ ONLY badge when fairino driver is active without physical unlock', () => {
+    useRobotStore.setState({
+      status: {
+        ...useRobotStore.getState().status,
+        driver: 'fairino',
+      },
+    });
+    render(
+      <MemoryRouter future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
+        <Header
+          pageTitle="Dashboard"
+          onConnect={vi.fn().mockResolvedValue(undefined)}
+          onDisconnect={vi.fn().mockResolvedValue(undefined)}
+          onRefresh={vi.fn().mockResolvedValue(undefined)}
+          actionBusy={false}
+          actionError={null}
+        />
+      </MemoryRouter>
+    );
+    expect(screen.getByText(/FAIRINO — READ ONLY/i)).toBeInTheDocument();
+  });
+
+  it('renders raw telemetry joints and hides values when disconnected', () => {
+    const { rerender } = render(<JointTelemetry />);
+    expect(screen.getByText('-131.564 deg')).toBeInTheDocument();
+
+    act(() => {
+      useRobotStore.setState({
+        status: {
+          ...useRobotStore.getState().status,
+          connected: false,
+        },
+      });
+    });
+    rerender(<JointTelemetry />);
+    expect(screen.queryByText('-131.564 deg')).not.toBeInTheDocument();
+    expect(screen.getAllByText('-- deg').length).toBe(6);
+  });
+
+  it('keeps MoveJ, Jog, Stop, Enable Servo, MoveL & Gripper disabled in Fairino Read-Only Mode', () => {
+    act(() => {
+      useRobotStore.setState({
+        status: {
+          ...useRobotStore.getState().status,
+          driver: 'fairino',
+        },
+      });
+    });
+    const { rerender } = render(<MotionControl />);
+    expect(screen.getAllByText(/FAIRINO — READ ONLY/i).length).toBeGreaterThanOrEqual(1);
+    expect(screen.getByRole('button', { name: /Request Supervised MoveJ/i })).toBeDisabled();
+    expect(screen.getByRole('button', { name: /Jog J1 plus/i })).toBeDisabled();
+    expect(screen.getByRole('button', { name: /Software Stop \(Locked\)/i })).toBeDisabled();
+    expect(screen.getByRole('button', { name: /Enable Servo/i })).toBeDisabled();
+    expect(screen.getByRole('button', { name: /Cartesian MoveL/i })).toBeDisabled();
+    expect(screen.getByRole('button', { name: /Run Stationary Verification/i })).toBeEnabled();
+
+    rerender(<Gripper />);
+    const gripperButtons = screen.getAllByRole('button');
+    for (const btn of gripperButtons) {
+      expect(btn).toBeDisabled();
+    }
+  });
+
+  it('enables Mock MoveJ and Mock Joint Jog while locking Enable Servo and MoveL', () => {
+    render(<MotionControl />);
+    expect(screen.getByText(/Mock Simulation Enabled/i)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Request Mock MoveJ/i })).toBeEnabled();
+    expect(screen.getByRole('button', { name: /Jog J1 plus/i })).toBeEnabled();
+    expect(screen.getByRole('button', { name: /Mock Stop/i })).toBeEnabled();
+    expect(screen.getByRole('button', { name: /Enable Servo/i })).toBeDisabled();
+    expect(screen.getByRole('button', { name: /Cartesian MoveL/i })).toBeDisabled();
+  });
+
+  it('never auto-approves MCP requests in AIMCP view', () => {
+    useRobotStore.setState({
+      status: {
+        ...useRobotStore.getState().status,
+        pending: {
+          id: 'req-1',
+          command: 'move_joints',
+          source: 'mcp',
+          state: 'pending',
+          expires_in_sec: 15,
+        },
+      },
+    });
+    render(<AIMCP />);
+    expect(screen.getByText('move_joints')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Approve \(Locked\)/i })).toBeDisabled();
+  });
+
+  it('guards TeachPoints Move to Position by driver provenance and Read-Only lock', async () => {
+    const listSpy = vi.spyOn(robotApi, 'listPositions').mockResolvedValue({
+      request_id: 'req-pos',
+      count: 1,
+      positions: [
+        {
+          id: 0,
+          name: 'mock_home',
+          driver: 'mock',
+          controller_identity: 'mock',
+          joints_deg: [-131.0, -90.0, -116.0, -56.0, 92.0, -43.0],
+          tcp_mm_deg: null,
+          units: { joints: 'degrees', tcp_position: 'mm', tcp_orientation: 'degrees' },
+          captured_at_utc: '2026-11-27T08:00:00Z',
+          host_telemetry_received_at_utc: '2026-11-27T08:00:00Z',
+          tool_id: 0,
+          workobject_id: 0,
+          validation_state: 'verified',
+        },
+      ],
+    });
+    const motionSpy = vi.spyOn(robotApi, 'getMotionStatus').mockResolvedValue({
+      request_id: 'req-mot',
+      active_command: null,
+      last_command: null,
+      history: [],
+      capabilities: {
+        driver: 'mock',
+        robot_id: 'fr5_1',
+        read_only: false,
+        physical_motion_enabled: false,
+        physical_jog_enabled: false,
+        mock_execution_allowed: true,
+        require_stationary_check: false,
+        stationary_verified: false,
+        stationary_checked_at_utc: null,
+        euler_convention_verified: false,
+        euler_check_note: '',
+        max_step_deg: 5,
+        max_teach_step_deg: 15,
+        max_jog_step_deg: 5,
+        max_speed_pct: 100,
+        supported_commands: ['move_j', 'jog', 'stop'],
+        mock_commands: ['move_j', 'jog', 'stop'],
+        speed_range_pct: [1, 100],
+        urdf_soft_limits_deg: [],
+        controller_soft_limits_deg: null,
+        urdf_limits_disclaimer: '',
+        stop_architecture_verified: true,
+        blocked_reasons: [],
+      },
+    });
+
+    const { rerender } = render(<TeachPoints />);
+    await waitFor(() => expect(screen.getAllByText('mock_home').length).toBeGreaterThanOrEqual(1));
+    expect(screen.getByRole('button', { name: /Move to Position/i })).toBeEnabled();
+
+    act(() => {
+      useRobotStore.setState({
+        status: {
+          ...useRobotStore.getState().status,
+          driver: 'fairino',
+        },
+      });
+    });
+    rerender(<TeachPoints />);
+    expect(screen.getByRole('button', { name: /Move to Position/i })).toBeDisabled();
+    expect(screen.getByText(/Cross-driver safety lock/i)).toBeInTheDocument();
+
+    listSpy.mockRestore();
+    motionSpy.mockRestore();
+  });
+});

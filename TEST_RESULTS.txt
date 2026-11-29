@@ -1,0 +1,14 @@
+test_approval (test_starter.StarterTests.test_approval) ... ok
+test_bridge (test_starter.StarterTests.test_bridge) ... ok
+test_disconnect_and_unknown (test_starter.StarterTests.test_disconnect_and_unknown) ... ok
+test_expiry (test_starter.StarterTests.test_expiry) ... ok
+test_fairino_read_only (test_starter.StarterTests.test_fairino_read_only) ... ok
+test_reject_and_duplicate (test_starter.StarterTests.test_reject_and_duplicate) ... ok
+
+----------------------------------------------------------------------
+Ran 6 tests in 0.651s
+
+OK
+
+Python compileall: PASS
+Qt/MCP protocol/real hardware: not tested (dependencies/hardware unavailable).

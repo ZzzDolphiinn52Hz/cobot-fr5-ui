@@ -1,0 +1,41 @@
+# Default: no physical movement, no robot network traffic.
+driver: mock
+fairino:
+  ip: 192.168.58.2
+  # Path to the parent of the fairino package (e.g. C:/sdk/windows).
+  sdk_path: null
+  # Set only according to the matching SDK documentation. Empty uses its defaults.
+  rpc_kwargs: {}
+mock:
+  home_joints_deg: [0, -30, 60, 0, 45, 0]
+app:
+  request_ttl_sec: 60
+  bridge_port: 8765
+  telemetry_hz: 10
+  slow_status_hz: 1
+  render_hz: 60
+  interpolation_enabled: true
+  trail_max_samples: 300
+  stale_after_sec: 3.0
+web:
+  host: 127.0.0.1
+  port: 8000
+  ws_heartbeat_sec: 15.0
+  cors_origins:
+    - http://127.0.0.1:5173
+    - http://localhost:5173
+    - http://127.0.0.1:3000
+    - http://localhost:3000
+read_only: true
+motion:
+  # Phase 3.2/3.3 supervised gates: remain FALSE until operator explicitly opts in locally
+  physical_movej_enabled: false
+  physical_jog_enabled: false
+  require_stationary_check: true
+  max_step_deg: 5.0
+  max_teach_step_deg: 15.0
+  max_jog_step_deg: 5.0
+  max_speed_pct: 10.0
+  command_timeout_sec: 12.0
+  blend_t_ms: 0.0
+  rpc_timeout_sec: 2.5

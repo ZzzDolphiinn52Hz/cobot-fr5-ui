@@ -1,0 +1,18 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  html,
+  body,
+  #root {
+    height: 100%;
+    font-family: "Segoe UI", Inter, system-ui, sans-serif;
+    background-color: #f1f5f9;
+    color: #172b43;
+  }
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
