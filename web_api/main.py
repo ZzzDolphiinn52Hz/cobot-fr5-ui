@@ -16,6 +16,7 @@ from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
 from backend.action_manager import ActionManager, ActionRunner
+from backend.ai_assistant import AIAssistantService
 from backend.config import (
     ROOT,
     is_physical_jog_unlocked,
@@ -34,6 +35,7 @@ from backend.telemetry_service import HeadlessTelemetryService
 from frontend.fr5_kinematics import FR5Model
 from web_api.dependencies import AppContainer
 from web_api.routes.actions import router as actions_router
+from web_api.routes.ai import router as ai_router
 from web_api.routes.health import router as health_router
 from web_api.routes.motion import router as motion_router
 from web_api.routes.positions import router as positions_router
@@ -129,6 +131,7 @@ def create_app(
         fr5_model = _load_fr5_model()
         action_mgr = ActionManager(ROOT / 'config/saved_actions.local.yaml')
         action_runner = ActionRunner(svc, telemetry)
+        ai_assistant = AIAssistantService(ROOT / 'config/ai_settings.local.yaml')
         container = AppContainer(
             config=cfg,
             service=svc,
@@ -139,6 +142,7 @@ def create_app(
             local_bridge=bridge,
             action_manager=action_mgr,
             action_runner=action_runner,
+            ai_assistant=ai_assistant,
         )
         app_instance.state.container = container
         ws_manager.start(asyncio.get_running_loop())
@@ -236,6 +240,7 @@ def create_app(
     app_instance.include_router(telemetry_router, prefix=api_prefix)
     app_instance.include_router(positions_router, prefix=api_prefix)
     app_instance.include_router(actions_router, prefix=api_prefix)
+    app_instance.include_router(ai_router, prefix=api_prefix)
     app_instance.include_router(ws_router)
 
     # Scoped static asset mounts for Three.js URDF/STL loading ONLY (never project root or vendor SDK).

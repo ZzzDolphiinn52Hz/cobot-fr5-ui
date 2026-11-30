@@ -92,6 +92,7 @@ class AppContainer:
         local_bridge: LocalBridge | None = None,
         action_manager: Any = None,
         action_runner: Any = None,
+        ai_assistant: Any = None,
     ):
         self.config = config
         self.service = service
@@ -102,6 +103,7 @@ class AppContainer:
         self.local_bridge = local_bridge
         self.action_manager = action_manager
         self.action_runner = action_runner
+        self.ai_assistant = ai_assistant
         self.authorizer = CommandAuthorizer()
         self.started_monotonic = time.monotonic()
 

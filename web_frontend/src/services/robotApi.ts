@@ -1,4 +1,7 @@
 import type {
+  AIChatResponse,
+  AIConfigResponse,
+  AIProviderType,
   ActionDeleteResponse,
   ActionDetailResponse,
   ActionListResponse,
@@ -108,5 +111,30 @@ export const robotApi = {
   stopAction: () =>
     requestJson<ActionRunnerResponse>('/api/v1/actions/runner/stop', {
       method: 'POST',
+    }),
+  getAiConfig: () => requestJson<AIConfigResponse>('/api/v1/ai/config'),
+  updateAiConfig: (payload: {
+    provider: AIProviderType;
+    model: string;
+    base_url?: string;
+    api_key?: string | null;
+  }) =>
+    requestJson<AIConfigResponse>('/api/v1/ai/config', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+  aiChat: (message: string, history: Array<{ role: 'user' | 'assistant'; content: string }>) =>
+    requestJson<AIChatResponse>(
+      '/api/v1/ai/chat',
+      {
+        method: 'POST',
+        body: JSON.stringify({ message, history }),
+      },
+      35000,
+    ),
+  executeAiPlan: (name: string, steps: ActionStep[], loopCount = 1) =>
+    requestJson<ActionRunnerResponse>('/api/v1/ai/execute-plan', {
+      method: 'POST',
+      body: JSON.stringify({ name, steps, loop_count: loopCount }),
     }),
 };

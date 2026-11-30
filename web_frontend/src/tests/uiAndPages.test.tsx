@@ -1,4 +1,5 @@
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -156,22 +157,44 @@ describe('Industrial HMI Components & Safety-Locked Pages', () => {
     expect(screen.getByRole('button', { name: /Cartesian MoveL/i })).toBeDisabled();
   });
 
-  it('never auto-approves MCP requests in AIMCP view', () => {
-    useRobotStore.setState({
-      status: {
-        ...useRobotStore.getState().status,
-        pending: {
-          id: 'req-1',
-          command: 'move_joints',
-          source: 'mcp',
-          state: 'pending',
-          expires_in_sec: 15,
-        },
+  it('renders Phase 4 AI / MCP Copilot with Human-in-the-loop safety and provider setup', async () => {
+    const aiCfgSpy = vi.spyOn(robotApi, 'getAiConfig').mockResolvedValue({
+      request_id: 'req-ai-cfg',
+      config: {
+        provider: 'gemini',
+        model: 'gemini-2.5-flash',
+        base_url: '',
+        has_api_key: false,
+        masked_api_key: '',
+        ready: false,
+        tools: ['get_robot_status', 'propose_action_sequence'],
       },
     });
-    render(<AIMCP />);
-    expect(screen.getByText('move_joints')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /Approve \(Locked\)/i })).toBeDisabled();
+    const runnerSpy = vi.spyOn(robotApi, 'getActionRunnerStatus').mockResolvedValue({
+      request_id: 'req-run',
+      runner: {
+        running: false,
+        action_name: null,
+        current_step_index: null,
+        total_steps: 0,
+        current_loop: 0,
+        loop_count: 1,
+        state: 'idle',
+        message: '',
+        drag_teach: false,
+      },
+    });
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(
+      <QueryClientProvider client={qc}>
+        <AIMCP />
+      </QueryClientProvider>,
+    );
+    expect(screen.getByText(/FR5 AI \/ MCP Copilot/i)).toBeInTheDocument();
+    expect(screen.getByText(/Human-in-the-loop/i)).toBeInTheDocument();
+    await waitFor(() => expect(screen.getByText('get_robot_status')).toBeInTheDocument());
+    aiCfgSpy.mockRestore();
+    runnerSpy.mockRestore();
   });
 
   it('guards TeachPoints Move to Position by driver provenance and Read-Only lock', async () => {

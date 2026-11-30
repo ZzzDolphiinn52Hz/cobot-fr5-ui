@@ -504,3 +504,40 @@ export interface ActionRunnerResponse {
   request_id: string;
   runner: ActionRunnerState;
 }
+
+export type AIProviderType = 'gemini' | 'openai_compatible' | 'local_demo';
+
+export interface AIConfigState {
+  provider: AIProviderType;
+  model: string;
+  base_url: string;
+  has_api_key: boolean;
+  masked_api_key: string;
+  ready: boolean;
+  tools: string[];
+}
+
+export interface AIConfigResponse {
+  request_id: string;
+  config: AIConfigState;
+}
+
+export interface AIToolCallLog {
+  tool: string;
+  args: Record<string, unknown>;
+  result: Record<string, unknown>;
+}
+
+export interface AIProposedPlan {
+  name: string;
+  loop_count: number;
+  steps: ActionStep[];
+  summary: string;
+}
+
+export interface AIChatResponse {
+  request_id: string;
+  reply: string;
+  tool_calls: AIToolCallLog[];
+  proposed_plan: AIProposedPlan | null;
+}
