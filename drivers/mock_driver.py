@@ -176,6 +176,17 @@ class MockDriver(RobotInterface):
         self._require()
         self.gripper = 'closed'
 
+    def activate_gripper(self, index: int = 1, action: int = 1) -> int:
+        self._require()
+        self.gripper = 'activated' if int(action) == 1 else 'reset'
+        return 0
+
+    def move_gripper(self, pos_pct: float, speed_pct: float = 50.0, force_pct: float = 50.0, index: int = 2) -> int:
+        self._require()
+        p = max(0, min(100, int(round(float(pos_pct)))))
+        self.gripper = 'open' if p == 0 else ('closed' if p == 100 else f'{p}%')
+        return 0
+
     def stop(self):
         self._require()
         # Capture intermediate angle if stopping mid-simulation.
@@ -190,6 +201,11 @@ class MockDriver(RobotInterface):
 
     def reset_all_error(self) -> int:
         self._require()
+        return 0
+
+    def set_drag_teach(self, enabled: bool) -> int:
+        self._require()
+        self.drag_teach_enabled = bool(enabled)
         return 0
 
     def verify_stationary(self) -> dict[str, Any]:

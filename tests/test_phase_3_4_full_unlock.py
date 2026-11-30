@@ -1,9 +1,13 @@
 """Phase 3.4 Full Physical Motion Opt-In tests (unrestricted limits, MoveL, Cartesian Jog, Servo Enable/Disable, Reset Error)."""
 from __future__ import annotations
 
+import tempfile
 import types
 import unittest
+from pathlib import Path
 from unittest.mock import patch
+
+from fastapi.testclient import TestClient
 
 from backend.config import (
     ROOT,
@@ -13,8 +17,10 @@ from backend.config import (
 )
 from backend.motion_manager import MotionManager
 from backend.motion_models import MotionRequestCreate
+from backend.position_manager import PositionManager
 from backend.robot_service import RobotService
 from drivers.fairino_sdk_driver import FairinoSDKDriver
+from web_api.main import create_app
 
 
 class _FullUnlockFakeSDK:
@@ -195,6 +201,45 @@ class Phase34FullUnlockTests(unittest.TestCase):
         res_dis = svc.approve_motion(c_dis['command_id'])
         self.assertEqual(res_dis['lifecycle_state'], 'completed')
         self.assertEqual(sdk.enabled, 0)
+
+    def test_fairino_teach_points_crud_when_read_only_false_and_cross_driver_protected(self):
+        sdk = _FullUnlockFakeSDK()
+        fake_mod = types.SimpleNamespace(Robot=types.SimpleNamespace(RPC=lambda ip, **kw: sdk))
+        cfg = load_config(ROOT / 'config/robot_config.yaml')
+        cfg['driver'] = 'fairino'
+        cfg['read_only'] = False
+        cfg['motion']['physical_movej_enabled'] = True
+
+        with tempfile.TemporaryDirectory() as tmp:
+            pos_mgr = PositionManager(Path(tmp) / 'positions.yaml')
+            # Seed a mock point to verify fairino session cannot delete/overwrite it
+            pos_mgr.save_snapshot(
+                'mock_seed',
+                {'driver': 'mock', 'controller_ip': None, 'joints_deg': [0.0] * 6},
+            )
+            with patch.dict('sys.modules', {'fairino': fake_mod}):
+                app = create_app(config=cfg, position_manager=pos_mgr, start_bridge=False)
+                with TestClient(app) as client:
+                    self.assertEqual(client.post('/api/v1/robot/connect').status_code, 200)
+
+                    # Save real fairino teach point
+                    created = client.post('/api/v1/positions', json={'name': 'real_pick', 'overwrite': False})
+                    self.assertEqual(created.status_code, 201)
+                    self.assertEqual(created.json()['position']['driver'], 'fairino')
+
+                    # Overwrite same-driver point succeeds
+                    updated = client.post('/api/v1/positions', json={'name': 'real_pick', 'overwrite': True})
+                    self.assertEqual(updated.status_code, 201)
+
+                    # Cross-driver overwrite & delete of mock_seed is forbidden
+                    self.assertEqual(
+                        client.post('/api/v1/positions', json={'name': 'mock_seed', 'overwrite': True}).status_code,
+                        403,
+                    )
+                    self.assertEqual(client.delete('/api/v1/positions/mock_seed').status_code, 403)
+
+                    # Delete same-driver fairino point succeeds
+                    self.assertEqual(client.delete('/api/v1/positions/real_pick').status_code, 200)
 
 
 if __name__ == '__main__':

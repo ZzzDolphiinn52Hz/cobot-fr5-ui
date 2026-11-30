@@ -264,7 +264,7 @@ class MotionManager:
             return self.physical_jog_enabled
         if command_type == 'move_l':
             return self.physical_movel_enabled
-        if command_type in ('enable', 'disable', 'reset_error'):
+        if command_type in ('enable', 'disable', 'reset_error', 'activate_gripper', 'reset_gripper', 'set_gripper', 'open_gripper', 'close_gripper'):
             return self.physical_service_controls_enabled
         if command_type == 'stop':
             return (
@@ -312,7 +312,13 @@ class MotionManager:
         joints = status_snap.get('joints_deg')
         stationary_ok = self._is_stationary_verified()
 
-        is_service_cmd = req.command_type in ('enable', 'disable', 'reset_error')
+        is_service_cmd = req.command_type in ('enable', 'disable', 'reset_error', 'activate_gripper', 'reset_gripper', 'set_gripper', 'open_gripper', 'close_gripper')
+        bypass_stationary = (
+            is_mock
+            or not self.require_stationary_check
+            or req.command_type in ('disable', 'reset_error', 'activate_gripper', 'reset_gripper', 'set_gripper', 'open_gripper', 'close_gripper')
+            or (req.command_source == 'teach_point' and self.unrestricted_limits)
+        )
         checks: list[InterlockCheckItem] = [
             InterlockCheckItem(
                 name='driver_motion_gate',
@@ -328,12 +334,10 @@ class MotionManager:
             ),
             InterlockCheckItem(
                 name='stationary_safety_verification',
-                passed=True
-                if (is_mock or not self.require_stationary_check or req.command_type in ('disable', 'reset_error'))
-                else stationary_ok,
+                passed=True if bypass_stationary else stationary_ok,
                 severity='blocker',
                 detail='Verified out-of-band TCP 8080 Stop & stationary snapshot.'
-                if (stationary_ok or is_mock or req.command_type in ('disable', 'reset_error'))
+                if (stationary_ok or bypass_stationary)
                 else 'Stationary verification probe has not passed for this connection.',
             ),
             InterlockCheckItem(
@@ -371,20 +375,32 @@ class MotionManager:
                 passed=True
                 if req.command_type in ('reset_error', 'disable')
                 else (
-                    (main_err in (None, 0))
-                    and (sub_err in (None, 0))
-                    and not estop
-                    and not collision
-                    and not ss0
-                    and not ss1
+                    (not estop and not collision and not ss0 and not ss1)
+                    if req.command_type in ('activate_gripper', 'reset_gripper', 'set_gripper')
+                    else (
+                        (main_err in (None, 0))
+                        and (sub_err in (None, 0))
+                        and not estop
+                        and not collision
+                        and not ss0
+                        and not ss1
+                    )
                 ),
                 severity='info' if req.command_type in ('reset_error', 'disable') else 'blocker',
                 detail='Bypassed for error-reset / servo-disable.'
                 if req.command_type in ('reset_error', 'disable')
                 else (
-                    'No software-reported fault/estop flags (not safety-rated).'
-                    if not estop and not collision and (main_err in (None, 0))
-                    else f'Fault/Stop active: err={main_err}/{sub_err}, estop={estop}, collision={collision}, ss0={ss0}, ss1={ss1}'
+                    'No E-Stop/collision active (peripheral fault codes allowed for gripper recovery).'
+                    if req.command_type in ('activate_gripper', 'reset_gripper', 'set_gripper')
+                    and not estop
+                    and not collision
+                    and not ss0
+                    and not ss1
+                    else (
+                        'No software-reported fault/estop flags (not safety-rated).'
+                        if not estop and not collision and (main_err in (None, 0))
+                        else f'Fault/Stop active: err={main_err}/{sub_err}, estop={estop}, collision={collision}, ss0={ss0}, ss1={ss1}'
+                    )
                 ),
             ),
             InterlockCheckItem(
@@ -723,11 +739,11 @@ class MotionManager:
                 sdk_return_code=0,
                 progress_pct=0.0,
             )
-            if executing.command_type in ('enable', 'disable', 'reset_error'):
+            if executing.command_type in ('enable', 'disable', 'reset_error', 'activate_gripper', 'reset_gripper', 'set_gripper', 'open_gripper', 'close_gripper'):
                 return self._transition(
                     executing,
                     'completed',
-                    reason=f'Service command {executing.command_type} completed (rc=0).',
+                    reason=f'Command {executing.command_type} completed (rc=0).',
                     execution_state='completed',
                     actual_completion_state='confirmed',
                     sdk_return_code=0,

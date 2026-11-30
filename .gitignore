@@ -4,7 +4,10 @@ __pycache__/
 .runtime/
 config/saved_positions.local.yaml
 config/saved_positions.local.yaml.*.tmp
+config/saved_actions.local.yaml
+config/saved_actions.local.yaml.*.tmp
 config/robot_config.local.yaml
 web_frontend/node_modules/
 web_frontend/dist/
 *.tsbuildinfo
+.vscode/

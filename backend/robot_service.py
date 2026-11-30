@@ -274,6 +274,17 @@ class RobotService:
                         )
                     if cmd.command_type == 'set_speed':
                         return self.driver.set_speed_override(cmd.requested_speed_pct)
+                    if cmd.command_type == 'activate_gripper':
+                        return self.driver.activate_gripper(index=cmd.target.gripper_index or 2, action=1)
+                    if cmd.command_type == 'reset_gripper':
+                        return self.driver.activate_gripper(index=cmd.target.gripper_index or 2, action=0)
+                    if cmd.command_type == 'set_gripper':
+                        return self.driver.move_gripper(
+                            cmd.target.gripper_pos_pct if cmd.target.gripper_pos_pct is not None else 100.0,
+                            speed_pct=cmd.requested_speed_pct,
+                            force_pct=cmd.target.gripper_force_pct if cmd.target.gripper_force_pct is not None else 50.0,
+                            index=cmd.target.gripper_index or 2,
+                        )
                     if cmd.command_type in ('move_home', 'open_gripper', 'close_gripper'):
                         getattr(self.driver, cmd.command_type)()
                         return 0
@@ -309,6 +320,21 @@ class RobotService:
                         return self.driver.set_robot_enable(False)
                     if cmd.command_type == 'reset_error' and self.motion_manager.physical_service_controls_enabled:
                         return self.driver.reset_all_error()
+                    if cmd.command_type == 'activate_gripper' and self.motion_manager.physical_service_controls_enabled:
+                        return self.driver.activate_gripper(index=cmd.target.gripper_index or 2, action=1)
+                    if cmd.command_type == 'reset_gripper' and self.motion_manager.physical_service_controls_enabled:
+                        return self.driver.activate_gripper(index=cmd.target.gripper_index or 2, action=0)
+                    if cmd.command_type == 'set_gripper' and self.motion_manager.physical_service_controls_enabled:
+                        return self.driver.move_gripper(
+                            cmd.target.gripper_pos_pct if cmd.target.gripper_pos_pct is not None else 100.0,
+                            speed_pct=cmd.requested_speed_pct,
+                            force_pct=cmd.target.gripper_force_pct if cmd.target.gripper_force_pct is not None else 50.0,
+                            index=cmd.target.gripper_index or 2,
+                        )
+                    if cmd.command_type == 'open_gripper' and self.motion_manager.physical_service_controls_enabled:
+                        return self.driver.open_gripper()
+                    if cmd.command_type == 'close_gripper' and self.motion_manager.physical_service_controls_enabled:
+                        return self.driver.close_gripper()
                     if cmd.command_type == 'stop' and (
                         self.motion_manager.physical_movej_enabled
                         or self.motion_manager.physical_jog_enabled

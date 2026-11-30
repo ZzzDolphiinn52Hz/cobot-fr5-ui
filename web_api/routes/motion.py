@@ -99,7 +99,7 @@ async def create_motion_request(
         unlocked = is_physical_movej_unlocked(container.config)
     elif body.command_type == 'move_l':
         unlocked = is_physical_movel_unlocked(container.config)
-    elif body.command_type in ('enable', 'disable', 'reset_error'):
+    elif body.command_type in ('enable', 'disable', 'reset_error', 'activate_gripper', 'reset_gripper', 'set_gripper', 'open_gripper', 'close_gripper'):
         unlocked = is_physical_service_controls_unlocked(container.config)
     else:
         unlocked = _any_physical_motion_unlocked(container.config)

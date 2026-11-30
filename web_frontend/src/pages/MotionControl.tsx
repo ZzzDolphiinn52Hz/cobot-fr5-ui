@@ -1,15 +1,16 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
-  Check,
+  Activity,
   CheckCircle2,
   ChevronDown,
   ChevronRight,
+  Cpu,
   Home,
+  Layers,
   Lock,
   OctagonX,
   Play,
   Power,
-  ShieldAlert,
   ShieldCheck,
   Wrench,
   XCircle,
@@ -20,8 +21,9 @@ import { useConnectionStore } from '../stores/connectionStore';
 import { useRobotStore } from '../stores/robotStore';
 import type { MotionCommandRecord, MotionStatusResponse, StationaryVerificationReport } from '../types/robot';
 import { RobotScene } from '../digital_twin/RobotScene';
+import { ForceSensorPanel } from '../components/telemetry/ForceSensorPanel';
 import { TcpPosePanel } from '../components/telemetry/TcpPosePanel';
-import { Card, Pill, Segmented } from '../components/ui/Card';
+import { Pill } from '../components/ui/Card';
 import type { PillTone } from '../components/ui/Card';
 
 const LOCK_TOOLTIP =
@@ -43,7 +45,7 @@ const CARTESIAN_SHORT = ['X', 'Y', 'Z', 'Rx', 'Ry', 'Rz'];
 
 type ControlTab = 'movej' | 'jog' | 'movel';
 type JogFrame = 'joint' | 'base' | 'tool' | 'workobject';
-type DetailsTab = 'limits' | 'tcp' | 'history';
+type DetailsTab = 'limits' | 'tcp' | 'force' | 'history';
 
 function stateTone(state: string): PillTone {
   switch (state) {
@@ -62,6 +64,11 @@ function stateTone(state: string): PillTone {
     default:
       return 'muted';
   }
+}
+
+function formatTitle(val: string | null | undefined, fallback: string): string {
+  if (!val) return fallback;
+  return val.charAt(0).toUpperCase() + val.slice(1);
 }
 
 function describeCommand(c: MotionCommandRecord): string {
@@ -83,12 +90,13 @@ function describeCommand(c: MotionCommandRecord): string {
   if (c.command_type === 'enable') return 'Enable Robot Servo (RobotEnable(1))';
   if (c.command_type === 'disable') return 'Disable Robot Servo (RobotEnable(0))';
   if (c.command_type === 'reset_error') return 'Reset Controller Errors (ResetAllError)';
+  if (c.command_type === 'set_gripper') return `Gripper → ${t.gripper_pos_pct ?? 0}%`;
+  if (c.command_type === 'activate_gripper') return `Activate Gripper (ID ${t.gripper_index ?? 2})`;
+  if (c.command_type === 'reset_gripper') return `Reset Gripper (ID ${t.gripper_index ?? 2})`;
   if (c.command_type === 'move_home') return 'Move to Mock Home pose';
   return c.command_type;
 }
 
-const inputBase =
-  'w-full rounded-md border border-[#E2E8F0] bg-white px-2 py-1 text-right font-mono text-xs font-semibold text-[#172B43] focus:border-[#087FC1] focus:outline-none disabled:bg-[#F8FAFC] disabled:text-[#94A3B8]';
 const ghostBtn =
   'inline-flex h-8 items-center gap-1.5 rounded-lg border border-[#E2E8F0] bg-white px-3 text-xs font-semibold text-[#172B43] hover:bg-[#F8FAFC] disabled:cursor-not-allowed disabled:text-[#94A3B8]';
 
@@ -116,6 +124,9 @@ export const MotionControl: React.FC = () => {
   const [targetDirty, setTargetDirty] = useState(false);
   const [poseDirty, setPoseDirty] = useState(false);
   const [speedPct, setSpeedPct] = useState<string>('10');
+  const [gripperIndex, setGripperIndex] = useState<number>(2);
+  const [gripperPosPct, setGripperPosPct] = useState<number>(0);
+  const [gripperForcePct, setGripperForcePct] = useState<number>(50);
   const [jogStepDeg, setJogStepDeg] = useState<number>(1.0);
   const [jogFrame, setJogFrame] = useState<JogFrame>('joint');
   const [jogHoverPreview, setJogHoverPreview] = useState<{ axis: number; dir: -1 | 1 } | null>(null);
@@ -123,8 +134,6 @@ export const MotionControl: React.FC = () => {
   const [feedback, setFeedback] = useState<{ tone: 'ok' | 'err'; msg: string } | null>(null);
   const [controlTab, setControlTab] = useState<ControlTab>('movej');
   const [detailsTab, setDetailsTab] = useState<DetailsTab | null>(null);
-  const [showInterlocks, setShowInterlocks] = useState(false);
-  const [showPreflightDetails, setShowPreflightDetails] = useState(false);
 
   const loadMotionStatus = useCallback(async () => {
     if (!backendReachable) return;
@@ -175,6 +184,7 @@ export const MotionControl: React.FC = () => {
   const jogLocked = !isMock && (!physicalJogUnlocked || (requireStat && !stationaryVerified));
   const movelLocked = isMock || !physicalMovelUnlocked || (requireStat && !stationaryVerified);
   const serviceLocked = isMock || !physicalServiceUnlocked;
+  const gripperLocked = !isMock && !physicalServiceUnlocked;
   const stopLocked = !isMock && !anyPhysicalUnlocked;
 
   const maxStepDeg = caps?.max_step_deg ?? 5.0;
@@ -211,7 +221,6 @@ export const MotionControl: React.FC = () => {
     });
   }, [caps?.controller_soft_limits_deg, caps?.urdf_soft_limits_deg, description?.joints]);
 
-  // Compute translucent ghost target joints for the live 3D preview.
   const previewJointsDeg = useMemo<number[] | null>(() => {
     if (activeCmd?.target.joints_deg && activeCmd.target.joints_deg.length === 6) {
       return activeCmd.target.joints_deg;
@@ -239,27 +248,13 @@ export const MotionControl: React.FC = () => {
         const label = kind === 'movej' ? 'MoveJ' : kind === 'jog' ? 'Jog' : 'MoveL';
         return `Physical ${label} is disabled in the local configuration.`;
       }
-      if (requireStat && !stationaryVerified) return 'Run the pre-flight check first.';
+      if (requireStat && !stationaryVerified) return 'Run Stationary Verification first.';
     }
     return null;
   };
   const movejBlock = blockReason('movej');
   const jogBlock = blockReason('jog');
   const movelBlock = blockReason('movel');
-
-  const needsPreflight = !isMock && requireStat;
-  const currentStep = !status.connected ? 0 : needsPreflight && !stationaryVerified ? 1 : activeCmd ? 3 : 2;
-  const steps = [
-    { label: 'Connect', hint: status.connected ? 'Connected' : 'Use Connect in the header' },
-    { label: 'Pre-flight', hint: !needsPreflight ? 'Not needed in simulation' : stationaryVerified ? 'Verified' : 'Run the check' },
-    { label: 'Set target', hint: 'Drag sliders & preview 3D' },
-    { label: 'Approve & run', hint: 'Review, then approve' },
-  ];
-
-  const handleLoadDemoPose = () => {
-    setTargetDirty(true);
-    setTargetJoints(['15', '-45', '75', '-30', '45', '15']);
-  };
 
   const handleNudgeTarget = (jointIdx: number, deltaDeg: number) => {
     const [minLim, maxLim] = jointLimits[jointIdx];
@@ -315,7 +310,7 @@ export const MotionControl: React.FC = () => {
       });
       setFeedback({
         tone: 'ok',
-        msg: `${isMock ? 'Mock' : 'Supervised'} MoveJ ${res.command.command_id.slice(0, 8)} queued. Review and approve it below.`,
+        msg: `MoveJ ${res.command.command_id.slice(0, 8)} queued — review & approve below.`,
       });
       addAppEvent(`Queued MoveJ ${res.command.command_id}.`, 'WEB');
     });
@@ -339,7 +334,7 @@ export const MotionControl: React.FC = () => {
       });
       setFeedback({
         tone: 'ok',
-        msg: `MoveL ${res.command.command_id.slice(0, 8)} queued. Review and approve it below.`,
+        msg: `MoveL ${res.command.command_id.slice(0, 8)} queued — review & approve below.`,
       });
       addAppEvent(`Queued MoveL ${res.command.command_id}.`, 'WEB');
     });
@@ -351,7 +346,7 @@ export const MotionControl: React.FC = () => {
     const step = Math.min(maxJogStepDeg, jogStepDeg);
     const activeFrame: JogFrame = physicalMovelUnlocked ? jogFrame : 'joint';
     void runMutation(async () => {
-      const res = await robotApi.createMotionRequest({
+      await robotApi.createMotionRequest({
         command_type: 'jog',
         command_source: 'web_ui',
         requested_speed_pct: spd,
@@ -365,7 +360,7 @@ export const MotionControl: React.FC = () => {
       const label = activeFrame === 'joint' ? `J${axis}` : (CARTESIAN_SHORT[axis - 1] ?? `A${axis}`);
       setFeedback({
         tone: 'ok',
-        msg: `Jog (${activeFrame}) ${label} ${direction > 0 ? '+' : '−'}${step} queued (${res.command.command_id.slice(0, 8)}). Review and approve it below.`,
+        msg: `Jog (${activeFrame}) ${label} ${direction > 0 ? '+' : '−'}${step} queued.`,
       });
       addAppEvent(`Queued Jog (${activeFrame}) ${label} ${direction > 0 ? '+' : '-'}${step}.`, 'WEB');
     });
@@ -379,11 +374,51 @@ export const MotionControl: React.FC = () => {
         command_source: 'web_ui',
         requested_speed_pct: 5,
       });
+      if (commandType === 'reset_error') {
+        const exec = await robotApi.approveMotionRequest(res.command.command_id);
+        setFeedback({ tone: 'ok', msg: `Controller error reset (${exec.command.lifecycle_state}).` });
+        addAppEvent(`Executed reset_error (${exec.command.lifecycle_state}).`, 'WEB');
+      } else {
+        setFeedback({ tone: 'ok', msg: `Service command ${commandType} queued for approval.` });
+        addAppEvent(`Queued ${commandType} ${res.command.command_id}.`, 'WEB');
+      }
+    });
+  };
+
+  const handleGripperAction = (action: 'activate_gripper' | 'reset_gripper') => {
+    if (gripperLocked || busy || !status.connected || Boolean(activeCmd)) return;
+    void runMutation(async () => {
+      const res = await robotApi.createMotionRequest({
+        command_type: action,
+        command_source: 'web_ui',
+        requested_speed_pct: 50,
+        target: { gripper_index: gripperIndex },
+      });
+      const exec = await robotApi.approveMotionRequest(res.command.command_id);
       setFeedback({
         tone: 'ok',
-        msg: `Service command ${commandType} (${res.command.command_id.slice(0, 8)}) queued. Review and approve it below.`,
+        msg: `${action === 'activate_gripper' ? 'Gripper activated' : 'Gripper reset'} (ID ${gripperIndex}, ${exec.command.lifecycle_state}).`,
       });
-      addAppEvent(`Queued ${commandType} ${res.command.command_id}.`, 'WEB');
+    });
+  };
+
+  const handleMoveGripper = (posPct: number) => {
+    if (gripperLocked || busy || !status.connected || Boolean(activeCmd)) return;
+    const clamped = Math.max(0, Math.min(100, Math.round(posPct)));
+    const force = Math.max(1, Math.min(100, Math.round(gripperForcePct)));
+    setGripperPosPct(clamped);
+    void runMutation(async () => {
+      const res = await robotApi.createMotionRequest({
+        command_type: 'set_gripper',
+        command_source: 'web_ui',
+        requested_speed_pct: 50,
+        target: { gripper_index: gripperIndex, gripper_pos_pct: clamped, gripper_force_pct: force },
+      });
+      const exec = await robotApi.approveMotionRequest(res.command.command_id);
+      setFeedback({
+        tone: 'ok',
+        msg: `Gripper ID ${gripperIndex} → ${clamped}% (force ${force}%, ${exec.command.lifecycle_state}).`,
+      });
     });
   };
 
@@ -396,7 +431,7 @@ export const MotionControl: React.FC = () => {
         command_source: 'web_ui',
         requested_speed_pct: spd,
       });
-      setFeedback({ tone: 'ok', msg: `Mock Home ${res.command.command_id.slice(0, 8)} queued. Review and approve it below.` });
+      setFeedback({ tone: 'ok', msg: `Mock Home ${res.command.command_id.slice(0, 8)} queued.` });
     });
   };
 
@@ -414,20 +449,20 @@ export const MotionControl: React.FC = () => {
   const handleReject = (id: string) => {
     if (stopLocked) return;
     void runMutation(async () => {
-      const res = await robotApi.rejectMotionRequest(id, 'Rejected from Web UI');
+      await robotApi.rejectMotionRequest(id, 'Rejected from Web UI');
       setTargetDirty(false);
       setPoseDirty(false);
-      setFeedback({ tone: 'ok', msg: `Command ${id.slice(0, 8)} rejected (${res.command.lifecycle_state}).` });
+      setFeedback({ tone: 'ok', msg: `Command ${id.slice(0, 8)} rejected.` });
     });
   };
 
   const handleCancel = (id: string) => {
     if (stopLocked) return;
     void runMutation(async () => {
-      const res = await robotApi.cancelMotionRequest(id, 'Cancelled from Web UI');
+      await robotApi.cancelMotionRequest(id, 'Cancelled from Web UI');
       setTargetDirty(false);
       setPoseDirty(false);
-      setFeedback({ tone: 'ok', msg: `Command ${id.slice(0, 8)} cancelled (${res.command.lifecycle_state}).` });
+      setFeedback({ tone: 'ok', msg: `Command ${id.slice(0, 8)} cancelled.` });
     });
   };
 
@@ -445,84 +480,77 @@ export const MotionControl: React.FC = () => {
   const mainErr = status.main_error_code ?? 0;
   const subErr = status.sub_error_code ?? 0;
   const hasFault = mainErr !== 0 || subErr !== 0 || Boolean(status.emergency_stop) || Boolean(status.collision_detected);
-
+  const robotStateLabel = !status.connected ? 'Offline' : formatTitle(status.robot_state ?? status.program_state, 'Unknown');
+  const robotModeLabel = !status.connected ? '—' : formatTitle(status.robot_mode, 'Unknown');
   const jogSteps = [0.5, 1.0, 2.0, 5.0, 10.0, 15.0, 30.0].filter((s) => s <= maxJogStepDeg);
+  const speedPresets = [5, 10, 20, 30, 50, 75, 100].filter((v) => v <= maxSpeedPct);
 
   return (
     <div className="space-y-4">
-      {/* 1. Mode banner */}
-      {isMock ? (
-        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-sky-200 bg-sky-50 px-4 py-3 text-[#172B43]">
-          <div className="flex items-center gap-3">
-            <ShieldCheck className="h-5 w-5 shrink-0 text-[#087FC1]" />
-            <div className="min-w-0">
-              <h2 className="text-sm font-bold">Mock Simulation Enabled</h2>
-              <p className="text-xs text-[#475569]">Drag any joint slider to preview the translucent target pose in 3D, then request &amp; approve.</p>
-            </div>
+      {/* 1. Clean Robot Status Bar (matches Mockup 2) */}
+      <section className="rounded-xl border border-[#E2E8F0] bg-white p-4 shadow-xs">
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+          <div className="flex flex-wrap items-center gap-2">
+            <h2 className="text-sm font-bold text-[#172B43]">Robot Status</h2>
+            <Pill tone={isMock ? 'info' : anyPhysicalUnlocked ? 'err' : 'warn'}>
+              {isMock
+                ? 'Mock Simulation Enabled'
+                : anyPhysicalUnlocked
+                  ? 'FAIRINO — LIVE'
+                  : 'FAIRINO — READ ONLY'}
+            </Pill>
+            {hasFault && (
+              <Pill tone="err">
+                <Activity className="h-3 w-3" />
+                Fault {mainErr}/{subErr}
+              </Pill>
+            )}
           </div>
-          <Pill tone="info">Safe simulation</Pill>
-        </div>
-      ) : anyPhysicalUnlocked ? (
-        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-red-300 bg-red-50 px-4 py-3 text-[#991B1B]">
-          <div className="flex items-start gap-3">
-            <ShieldAlert className="mt-0.5 h-5 w-5 shrink-0 text-[#DC2626]" />
-            <div>
-              <h2 className="text-sm font-bold">
-                FAIRINO — {unrestrictedLimits ? 'FULL PHYSICAL MOTION UNLOCKED' : 'SUPERVISED MOTION UNLOCKED'}
-              </h2>
-              <p className="text-xs leading-relaxed">
-                Real robot. MoveJ ≤ {maxStepDeg}°, Jog ≤ {maxJogStepDeg}°, speed ≤ {maxSpeedPct}%.
-                {physicalMovelUnlocked ? ' MoveL & Cartesian Jog enabled.' : ''}
-                {physicalServiceUnlocked ? ' Servo & Error Reset enabled.' : ''} Keep the physical E-Stop within reach.
-              </p>
-            </div>
-          </div>
-          <Pill tone={stationaryVerified ? 'ok' : 'err'}>{stationaryVerified ? 'Pre-flight verified' : 'Pre-flight required'}</Pill>
-        </div>
-      ) : (
-        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-[#92400E]">
-          <div className="flex items-start gap-3">
-            <Lock className="mt-0.5 h-5 w-5 shrink-0 text-[#D97706]" />
-            <div>
-              <h2 className="text-sm font-bold text-[#78350F]">FAIRINO — READ ONLY</h2>
-              <p className="text-xs leading-relaxed">Physical motion is locked. You can still inspect the 3D view and run the pre-flight check.</p>
-            </div>
-          </div>
-          <Pill tone="warn">Motion locked</Pill>
-        </div>
-      )}
 
-      {/* 2. Workflow stepper */}
-      <ol aria-label="Motion workflow" className="grid grid-cols-2 gap-2 rounded-xl border border-[#E2E8F0] bg-white p-3 shadow-xs sm:grid-cols-4">
-        {steps.map((step, idx) => {
-          const done = idx < currentStep;
-          const current = idx === currentStep;
-          return (
-            <li key={step.label} className="flex items-center gap-2.5">
-              <span
-                className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-full border text-xs font-bold ${
-                  done
-                    ? 'border-[#16A34A] bg-[#16A34A] text-white'
-                    : current
-                      ? 'border-[#087FC1] bg-[#087FC1] text-white'
-                      : 'border-[#CBD5E1] bg-white text-[#94A3B8]'
-                }`}
-              >
-                {done ? <Check className="h-3.5 w-3.5" /> : idx + 1}
-              </span>
-              <span className="min-w-0">
-                <span className={`block truncate text-xs font-bold ${current ? 'text-[#087FC1]' : 'text-[#172B43]'}`}>{step.label}</span>
-                <span className="block truncate text-[11px] text-[#64748B]">{step.hint}</span>
-              </span>
-            </li>
-          );
-        })}
-      </ol>
+          {!isMock && (
+            <button
+              type="button"
+              onClick={handleVerifyStationary}
+              disabled={busy || !status.connected}
+              className={`inline-flex h-8 items-center gap-1.5 rounded-lg px-3 text-xs font-semibold transition-colors ${
+                stationaryVerified
+                  ? 'border border-emerald-200 bg-emerald-50 text-[#15803D] hover:bg-emerald-100'
+                  : 'bg-[#087FC1] text-white hover:bg-[#076EA8] disabled:cursor-not-allowed disabled:bg-[#CBD5E1] disabled:text-[#64748B]'
+              }`}
+            >
+              <ShieldCheck className="h-3.5 w-3.5" />
+              {stationaryVerified ? 'Pre-flight Verified' : 'Run Stationary Verification'}
+            </button>
+          )}
+        </div>
+
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+          <div className="flex items-center gap-3 rounded-xl border border-[#E2E8F0] bg-[#FAFBFD] px-4 py-3">
+            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-white text-[#172B43] shadow-2xs ring-1 ring-[#E2E8F0]">
+              <Cpu className="h-4 w-4" />
+            </div>
+            <div>
+              <div className="text-[11px] font-medium text-[#64748B]">Robot state</div>
+              <div className="text-sm font-bold text-[#172B43]">{robotStateLabel}</div>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-3 rounded-xl border border-[#E2E8F0] bg-[#FAFBFD] px-4 py-3">
+            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-white text-[#172B43] shadow-2xs ring-1 ring-[#E2E8F0]">
+              <Layers className="h-4 w-4" />
+            </div>
+            <div>
+              <div className="text-[11px] font-medium text-[#64748B]">Robot mode</div>
+              <div className="text-sm font-bold text-[#087FC1]">{robotModeLabel}</div>
+            </div>
+          </div>
+        </div>
+      </section>
 
       {feedback && (
         <div
           role="status"
-          className={`rounded-lg border px-3 py-2 text-xs font-medium ${
+          className={`rounded-xl border px-4 py-2.5 text-xs font-medium ${
             feedback.tone === 'ok' ? 'border-emerald-200 bg-emerald-50 text-[#15803D]' : 'border-red-200 bg-red-50 text-[#DC2626]'
           }`}
         >
@@ -530,414 +558,268 @@ export const MotionControl: React.FC = () => {
         </div>
       )}
 
-      {/* 3. Main 2-column workspace: Live 3D Current + Ghost Preview (left) | Controls & Safety (right) */}
+      {/* 2. Main 2-Column Split: Digital Twin (left) | Sliders, Jog, MoveL & Gripper (right) */}
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
-        {/* Left: Live 3D Digital Twin with Ghost Target + Approval Gate */}
-        <div className="min-w-0 space-y-4 lg:col-span-7">
+        {/* Left: Digital Twin + Approval Strip */}
+        <div className="min-w-0 space-y-4 lg:col-span-6">
           <RobotScene ghostJointsDeg={previewJointsDeg} minHeightClass="h-[460px]" />
 
-          {/* Approval card appears whenever a command is pending or recently executed */}
           {displayCmd && (
-            <Card
-              title={activeCmd ? 'Review & approve' : 'Last command'}
-              actions={<Pill tone={stateTone(displayCmd.lifecycle_state)}>{displayCmd.lifecycle_state}</Pill>}
-              className={displayCmd.lifecycle_state === 'pending' ? 'border-amber-300' : ''}
+            <section
+              className={`rounded-xl border bg-white p-4 shadow-xs ${
+                displayCmd.lifecycle_state === 'pending' ? 'border-amber-300' : 'border-[#E2E8F0]'
+              }`}
             >
-              <div className="space-y-3 text-xs">
+              <div className="flex flex-wrap items-center justify-between gap-2">
                 <div>
                   <div className="text-sm font-bold text-[#172B43]">{describeCommand(displayCmd)}</div>
-                  <div className="mt-0.5 font-mono text-[11px] text-[#64748B]">
-                    {displayCmd.command_type} · speed {displayCmd.requested_speed_pct}% · id {displayCmd.command_id.slice(0, 8)}
+                  <div className="font-mono text-[11px] text-[#64748B]">
+                    speed {displayCmd.requested_speed_pct}% · id {displayCmd.command_id.slice(0, 8)}
                     {displayCmd.sdk_return_code !== null ? ` · rc=${displayCmd.sdk_return_code}` : ''}
                   </div>
                 </div>
+                <Pill tone={stateTone(displayCmd.lifecycle_state)}>{displayCmd.lifecycle_state}</Pill>
+              </div>
 
-                {displayCmd.lifecycle_state === 'pending' && (
-                  <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-amber-200 bg-amber-50 p-3">
-                    <span className="font-medium text-[#92400E]">
-                      Verify the target, then approve. Expires in{' '}
-                      <strong className="font-mono">{displayCmd.expires_in_sec.toFixed(0)}s</strong>.
-                    </span>
-                    <div className="flex gap-2">
-                      <button
-                        type="button"
-                        disabled={approveLocked || busy}
-                        onClick={() => handleApprove(displayCmd.command_id)}
-                        className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-[#16A34A] px-4 text-xs font-semibold text-white hover:bg-[#15803D] disabled:cursor-not-allowed disabled:bg-[#CBD5E1]"
-                      >
-                        <CheckCircle2 className="h-3.5 w-3.5" />
-                        {isMock ? 'Approve (Mock)' : 'Approve & Execute'}
-                      </button>
-                      <button type="button" disabled={busy} onClick={() => handleReject(displayCmd.command_id)} className={ghostBtn}>
-                        <XCircle className="h-3.5 w-3.5 text-[#DC2626]" />
-                        Reject
-                      </button>
-                      <button type="button" disabled={busy} onClick={() => handleCancel(displayCmd.command_id)} className={`${ghostBtn} text-[#64748B]`}>
-                        Cancel
-                      </button>
-                    </div>
-                  </div>
-                )}
-
-                {displayCmd.progress_pct !== null && displayCmd.lifecycle_state !== 'pending' && (
-                  <div className="space-y-1">
-                    <div className="flex justify-between text-[11px] text-[#64748B]">
-                      <span>Progress</span>
-                      <span className="font-mono font-semibold text-[#087FC1]">{displayCmd.progress_pct.toFixed(1)}%</span>
-                    </div>
-                    <div className="h-2 w-full overflow-hidden rounded-full bg-[#E2E8F0]">
-                      <div
-                        className="h-full rounded-full bg-[#087FC1] transition-[width] duration-100"
-                        style={{ width: `${Math.min(100, Math.max(0, displayCmd.progress_pct))}%` }}
-                      />
-                    </div>
-                  </div>
-                )}
-
-                {displayCmd.lifecycle_state !== 'pending' && (
-                  <div className="text-[11px] text-[#64748B]">
-                    Outcome: <span className="font-mono font-semibold text-[#172B43]">{displayCmd.actual_completion_state}</span>
-                  </div>
-                )}
-
-                {displayCmd.error_message && (
-                  <div className="rounded border border-red-200 bg-red-50 px-2.5 py-1.5 text-xs text-[#DC2626]">
-                    {displayCmd.error_code}: {displayCmd.error_message}
-                  </div>
-                )}
-
-                {displayCmd.interlocks.length > 0 && (
-                  <div>
+              {displayCmd.lifecycle_state === 'pending' && (
+                <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs">
+                  <span className="font-medium text-[#92400E]">
+                    Confirm 3D ghost target · expires in <strong className="font-mono">{displayCmd.expires_in_sec.toFixed(0)}s</strong>
+                  </span>
+                  <div className="flex gap-1.5">
                     <button
                       type="button"
-                      onClick={() => setShowInterlocks((v) => !v)}
-                      aria-expanded={showInterlocks}
-                      className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#087FC1] hover:underline"
+                      disabled={approveLocked || busy}
+                      onClick={() => handleApprove(displayCmd.command_id)}
+                      className="inline-flex h-8 items-center gap-1 rounded-lg bg-[#16A34A] px-3 text-xs font-semibold text-white hover:bg-[#15803D] disabled:bg-[#CBD5E1]"
                     >
-                      {showInterlocks ? <ChevronDown className="h-3 w-3" /> : <ChevronRight className="h-3 w-3" />}
-                      Safety checks ({displayCmd.interlocks.filter((c) => c.passed).length}/{displayCmd.interlocks.length} passed)
+                      <CheckCircle2 className="h-3.5 w-3.5" />
+                      {isMock ? 'Approve (Mock)' : 'Approve & Execute'}
                     </button>
-                    {showInterlocks && (
-                      <div className="mt-1.5 grid grid-cols-1 gap-1 sm:grid-cols-2">
-                        {displayCmd.interlocks.map((chk) => (
-                          <div
-                            key={chk.name}
-                            className="flex items-center justify-between rounded border border-[#E2E8F0] bg-[#F8FAFC] px-2 py-1 text-[11px]"
-                          >
-                            <span className="truncate font-mono text-[#172B43]">{chk.name}</span>
-                            <span className={`ml-2 shrink-0 font-semibold ${chk.passed ? 'text-[#16A34A]' : 'text-[#DC2626]'}`}>
-                              {chk.passed ? 'PASS' : 'FAIL'}
-                            </span>
-                          </div>
-                        ))}
-                      </div>
-                    )}
+                    <button type="button" disabled={busy} onClick={() => handleReject(displayCmd.command_id)} className={ghostBtn}>
+                      <XCircle className="h-3.5 w-3.5 text-[#DC2626]" />
+                      Reject
+                    </button>
+                    <button type="button" disabled={busy} onClick={() => handleCancel(displayCmd.command_id)} className={ghostBtn}>
+                      Cancel
+                    </button>
                   </div>
-                )}
-              </div>
-            </Card>
+                </div>
+              )}
+
+              {displayCmd.progress_pct !== null && displayCmd.lifecycle_state !== 'pending' && (
+                <div className="mt-3 space-y-1">
+                  <div className="flex justify-between text-[11px] text-[#64748B]">
+                    <span>Progress</span>
+                    <span className="font-mono font-semibold text-[#087FC1]">{displayCmd.progress_pct.toFixed(1)}%</span>
+                  </div>
+                  <div className="h-1.5 w-full overflow-hidden rounded-full bg-[#E2E8F0]">
+                    <div
+                      className="h-full rounded-full bg-[#087FC1] transition-[width] duration-100"
+                      style={{ width: `${Math.min(100, Math.max(0, displayCmd.progress_pct))}%` }}
+                    />
+                  </div>
+                </div>
+              )}
+
+              {displayCmd.error_message && (
+                <div className="mt-2.5 rounded-lg border border-red-200 bg-red-50 px-3 py-1.5 text-xs text-[#DC2626]">
+                  {displayCmd.error_code}: {displayCmd.error_message}
+                </div>
+              )}
+            </section>
           )}
         </div>
 
-        {/* Right: Stop & State, Pre-flight, 6-Joint Sliders / Jog / MoveL, Servo & Reset */}
-        <div className="min-w-0 space-y-4 lg:col-span-5">
-          {/* Compact Stop + Robot State bar */}
-          <Card bodyClassName="space-y-3">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="flex flex-wrap items-center gap-1.5 text-xs">
-                <Pill tone={!status.connected || status.enabled === null ? 'muted' : status.enabled ? 'ok' : 'warn'}>
-                  Servo: {!status.connected || status.enabled === null ? 'n/a' : status.enabled ? 'ON' : 'OFF'}
-                </Pill>
-                <Pill tone={!status.connected || status.motion_complete === null ? 'muted' : status.motion_complete ? 'ok' : 'info'}>
-                  {!status.connected || status.motion_complete === null ? 'n/a' : status.motion_complete ? 'Idle' : 'Moving'}
-                </Pill>
-                <Pill tone={!status.connected ? 'muted' : hasFault ? 'err' : 'ok'}>
-                  Fault: {!status.connected ? 'n/a' : hasFault ? `${mainErr}/${subErr}` : '0'}
-                </Pill>
+        {/* Right: Clean Unified Control Panel (matches Mockup 2) */}
+        <div className="min-w-0 space-y-4 lg:col-span-6">
+          <section className="rounded-xl border border-[#E2E8F0] bg-white p-4 shadow-xs">
+            {/* Top Tabs + Speed Selector */}
+            <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+              <div role="tablist" aria-label="Control mode" className="inline-flex rounded-lg bg-[#F1F5F9] p-1">
+                {(
+                  [
+                    { id: 'movej', label: 'Joint Sliders' },
+                    { id: 'jog', label: 'Jog joint' },
+                    ...(physicalMovelUnlocked ? [{ id: 'movel' as const, label: 'MoveL' }] : []),
+                  ] as const
+                ).map((tab) => (
+                  <button
+                    key={tab.id}
+                    type="button"
+                    role="tab"
+                    aria-selected={controlTab === tab.id}
+                    onClick={() => {
+                      setControlTab(tab.id);
+                      setJogHoverPreview(null);
+                    }}
+                    className={`rounded-md px-3.5 py-1.5 text-xs font-semibold transition-colors ${
+                      controlTab === tab.id
+                        ? 'bg-[#087FC1] text-white shadow-xs'
+                        : 'text-[#475569] hover:text-[#172B43]'
+                    }`}
+                  >
+                    {tab.label}
+                  </button>
+                ))}
+              </div>
+
+              <div className="flex items-center gap-2">
+                <span className="text-xs font-medium text-[#64748B]">Speed</span>
+                <select
+                  aria-label="Speed preset"
+                  value={speedPresets.includes(Number(speedPct)) ? speedPct : String(speedPresets[0] ?? 10)}
+                  disabled={movejLocked && jogLocked}
+                  onChange={(e) => setSpeedPct(e.target.value)}
+                  className="h-8 rounded-lg border border-[#E2E8F0] bg-white px-2.5 font-mono text-xs font-semibold text-[#172B43] focus:border-[#087FC1] focus:outline-none disabled:bg-[#F8FAFC] disabled:text-[#94A3B8]"
+                >
+                  {speedPresets.map((v) => (
+                    <option key={v} value={String(v)}>
+                      {v}%
+                    </option>
+                  ))}
+                </select>
               </div>
             </div>
-            <button
-              type="button"
-              onClick={handleStopMotion}
-              disabled={stopLocked || busy || !status.connected}
-              title={stopLocked ? LOCK_TOOLTIP : 'Out-of-band software stop (NOT a physical E-Stop)'}
-              className="inline-flex h-11 w-full items-center justify-center gap-2 rounded-lg border border-red-300 bg-red-50 text-sm font-bold text-[#DC2626] hover:bg-red-100 disabled:cursor-not-allowed disabled:border-[#E2E8F0] disabled:bg-[#F8FAFC] disabled:text-[#94A3B8]"
-            >
-              <OctagonX className="h-5 w-5" />
-              {stopLocked ? 'Software Stop (Locked)' : isMock ? 'Mock Stop' : 'Stop Move'}
-            </button>
-          </Card>
 
-          {!isMock && (
-            <Card
-              title="Pre-flight check"
-              subtitle="Does not move the robot."
-              actions={<Pill tone={stationaryVerified ? 'ok' : 'warn'}>{stationaryVerified ? 'Verified' : 'Not verified'}</Pill>}
-              bodyClassName="space-y-3"
-            >
-              <button
-                type="button"
-                onClick={handleVerifyStationary}
-                disabled={busy || !status.connected}
-                className="inline-flex h-9 w-full items-center justify-center gap-1.5 rounded-lg bg-[#087FC1] text-xs font-semibold text-white hover:bg-[#076EA8] disabled:cursor-not-allowed disabled:bg-[#CBD5E1] disabled:text-[#64748B]"
-              >
-                <ShieldCheck className="h-3.5 w-3.5" />
-                Run Stationary Verification
-              </button>
-              {stationaryReport && (
-                <div className="space-y-1.5 text-xs">
-                  <div className="flex items-center justify-between">
-                    <span className="text-[#64748B]">Stop channel</span>
-                    <Pill tone={stationaryReport.stop_channel_ok ? 'ok' : 'err'}>{stationaryReport.stop_channel_ok ? 'OK' : 'Failed'}</Pill>
-                  </div>
-                  <div className="flex items-center justify-between">
-                    <span className="text-[#64748B]">Telemetry</span>
-                    <Pill tone={stationaryReport.cnde_liveliness === 'live' ? 'ok' : 'warn'}>{stationaryReport.cnde_liveliness}</Pill>
-                  </div>
-                  <div className="flex items-center justify-between">
-                    <span className="text-[#64748B]">Euler check</span>
-                    <Pill tone={stationaryReport.euler_check?.verified ? 'ok' : 'warn'}>
-                      {stationaryReport.euler_check?.verified ? 'Matched' : 'Not matched'}
-                    </Pill>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => setShowPreflightDetails((v) => !v)}
-                    aria-expanded={showPreflightDetails}
-                    className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#087FC1] hover:underline"
-                  >
-                    {showPreflightDetails ? <ChevronDown className="h-3 w-3" /> : <ChevronRight className="h-3 w-3" />}
-                    Technical details
-                  </button>
-                  {showPreflightDetails && (
-                    <dl className="space-y-1 rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] p-2.5 font-mono text-[11px] text-[#172B43]">
-                      <div>
-                        <dt className="text-[#64748B]">Stop channel (TCP 8080)</dt>
-                        <dd>{stationaryReport.stop_note}</dd>
-                      </div>
-                      <div>
-                        <dt className="text-[#64748B]">Euler check</dt>
-                        <dd>{stationaryReport.euler_check?.note ?? 'Unavailable'}</dd>
-                      </div>
-                      <div>
-                        <dt className="text-[#64748B]">Soft limits</dt>
-                        <dd>{stationaryReport.limit_note}</dd>
-                      </div>
-                      <div>
-                        <dt className="text-[#64748B]">ForwardKin</dt>
-                        <dd>{stationaryReport.fk_note}</dd>
-                      </div>
-                    </dl>
-                  )}
-                </div>
-              )}
-            </Card>
-          )}
-
-          {/* Control Card: Joint Sliders / Jog / Cartesian MoveL */}
-          <Card
-            title="Control"
-            actions={
-              <Segmented
-                ariaLabel="Control mode"
-                value={controlTab}
-                onChange={(next) => {
-                  setControlTab(next);
-                  setJogHoverPreview(null);
-                }}
-                options={[
-                  { id: 'movej', label: 'Joint sliders' },
-                  { id: 'jog', label: 'Jog joint' },
-                  ...(physicalMovelUnlocked ? [{ id: 'movel' as const, label: 'MoveL' }] : []),
-                ]}
-              />
-            }
-          >
+            {/* Tab 1: Clean 6-Joint Sliders (Mockup 2 style) */}
             {controlTab === 'movej' && (
-              <form onSubmit={handleRequestMoveJ} className="space-y-3.5">
-                <div className="space-y-2.5">
+              <form onSubmit={handleRequestMoveJ} className="space-y-4">
+                <div className="space-y-3">
                   {targetJoints.map((val, idx) => {
                     const [minLim, maxLim] = jointLimits[idx];
                     const current = status.connected ? status.joints_deg?.[idx] : undefined;
                     const parsedVal = val !== '' && Number.isFinite(Number(val)) ? Number(val) : (current ?? 0);
-                    const delta = current !== undefined ? parsedVal - current : null;
-                    const exceeds = !isMock && delta !== null && Math.abs(delta) > maxStepDeg;
-                    const sliderMin = !fullSliderRange && current !== undefined ? Math.max(minLim, Number((current - maxStepDeg).toFixed(1))) : minLim;
-                    const sliderMax = !fullSliderRange && current !== undefined ? Math.min(maxLim, Number((current + maxStepDeg).toFixed(1))) : maxLim;
+                    const sliderMin =
+                      !fullSliderRange && current !== undefined ? Math.max(minLim, Number((current - maxStepDeg).toFixed(1))) : minLim;
+                    const sliderMax =
+                      !fullSliderRange && current !== undefined ? Math.min(maxLim, Number((current + maxStepDeg).toFixed(1))) : maxLim;
                     const sliderVal = Math.min(sliderMax, Math.max(sliderMin, parsedVal));
                     const nudge = Math.min(5, maxStepDeg);
 
                     return (
-                      <div key={idx} className="rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] px-3 py-2">
-                        <div className="flex items-center justify-between gap-2">
-                          <div className="flex items-center gap-2">
-                            <span className="inline-flex h-5 w-7 items-center justify-center rounded bg-[#172B43] font-mono text-[11px] font-bold text-white">
-                              J{idx + 1}
-                            </span>
-                            <span className="font-mono text-[11px] tabular-nums text-[#64748B]">
-                              Cur {current !== undefined ? `${current.toFixed(1)}°` : '--'}
-                            </span>
-                            {delta !== null && Math.abs(delta) > 0.05 && (
-                              <span
-                                className={`font-mono text-[11px] font-semibold tabular-nums ${
-                                  exceeds ? 'text-[#DC2626]' : 'text-[#087FC1]'
-                                }`}
-                              >
-                                ({delta >= 0 ? '+' : ''}
-                                {delta.toFixed(1)}°)
-                              </span>
-                            )}
-                          </div>
+                      <div key={idx} className="flex items-center gap-2.5">
+                        <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[#F1F5F9] font-mono text-xs font-bold text-[#172B43]">
+                          J{idx + 1}
+                        </span>
 
-                          <div className="flex items-center gap-1">
-                            <button
-                              type="button"
-                              disabled={movejLocked}
-                              onClick={() => handleNudgeTarget(idx, -nudge)}
-                              aria-label={`Nudge target J${idx + 1} minus`}
-                              className="h-6 rounded border border-[#E2E8F0] bg-white px-1.5 font-mono text-[10px] font-semibold text-[#087FC1] hover:bg-sky-50 disabled:text-[#CBD5E1]"
-                            >
-                              −{nudge}°
-                            </button>
-                            <input
-                              type="number"
-                              step="0.1"
-                              value={val}
-                              disabled={movejLocked}
-                              onChange={(e) => {
-                                const next = [...targetJoints];
-                                next[idx] = e.target.value;
-                                setTargetDirty(true);
-                                setTargetJoints(next);
-                              }}
-                              aria-label={`Target J${idx + 1}`}
-                              className={`${inputBase} h-6 w-16 px-1.5 py-0`}
-                            />
-                            <button
-                              type="button"
-                              disabled={movejLocked}
-                              onClick={() => handleNudgeTarget(idx, nudge)}
-                              aria-label={`Nudge target J${idx + 1} plus`}
-                              className="h-6 rounded border border-[#E2E8F0] bg-white px-1.5 font-mono text-[10px] font-semibold text-[#087FC1] hover:bg-sky-50 disabled:text-[#CBD5E1]"
-                            >
-                              +{nudge}°
-                            </button>
-                          </div>
-                        </div>
+                        <input
+                          type="number"
+                          step="0.1"
+                          value={val}
+                          disabled={movejLocked}
+                          onChange={(e) => {
+                            const next = [...targetJoints];
+                            next[idx] = e.target.value;
+                            setTargetDirty(true);
+                            setTargetJoints(next);
+                          }}
+                          aria-label={`Target J${idx + 1}`}
+                          className="h-8 w-20 shrink-0 rounded-lg border border-transparent bg-transparent px-1.5 text-right font-mono text-xs font-bold tabular-nums text-[#172B43] hover:border-[#E2E8F0] focus:border-[#087FC1] focus:bg-white focus:outline-none disabled:text-[#94A3B8]"
+                        />
 
-                        <div className="mt-1.5 flex items-center gap-2">
-                          <span className="w-9 font-mono text-[10px] tabular-nums text-[#94A3B8]">{sliderMin}°</span>
-                          <input
-                            type="range"
-                            min={sliderMin}
-                            max={sliderMax}
-                            step={fullSliderRange ? 0.5 : 0.1}
-                            value={sliderVal}
-                            disabled={movejLocked}
-                            onChange={(e) => {
-                              const next = [...targetJoints];
-                              next[idx] = Number(e.target.value).toFixed(1);
-                              setTargetDirty(true);
-                              setTargetJoints(next);
-                            }}
-                            aria-label={`Slider J${idx + 1}`}
-                            className="h-1.5 flex-1 cursor-pointer accent-[#087FC1] disabled:cursor-not-allowed disabled:opacity-50"
-                          />
-                          <span className="w-9 text-right font-mono text-[10px] tabular-nums text-[#94A3B8]">{sliderMax}°</span>
-                        </div>
+                        <button
+                          type="button"
+                          disabled={movejLocked}
+                          onClick={() => handleNudgeTarget(idx, -nudge)}
+                          aria-label={`Nudge target J${idx + 1} minus`}
+                          className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-[#E2E8F0] bg-white text-sm font-semibold text-[#475569] hover:bg-[#F8FAFC] hover:text-[#087FC1] disabled:cursor-not-allowed disabled:text-[#CBD5E1]"
+                        >
+                          −
+                        </button>
+
+                        <input
+                          type="range"
+                          min={sliderMin}
+                          max={sliderMax}
+                          step={fullSliderRange ? 0.5 : 0.1}
+                          value={sliderVal}
+                          disabled={movejLocked}
+                          onChange={(e) => {
+                            const next = [...targetJoints];
+                            next[idx] = Number(e.target.value).toFixed(1);
+                            setTargetDirty(true);
+                            setTargetJoints(next);
+                          }}
+                          aria-label={`Slider J${idx + 1}`}
+                          className="h-2 flex-1 cursor-pointer accent-[#087FC1] disabled:cursor-not-allowed disabled:opacity-50"
+                        />
+
+                        <button
+                          type="button"
+                          disabled={movejLocked}
+                          onClick={() => handleNudgeTarget(idx, nudge)}
+                          aria-label={`Nudge target J${idx + 1} plus`}
+                          className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-[#E2E8F0] bg-white text-sm font-semibold text-[#475569] hover:bg-[#F8FAFC] hover:text-[#087FC1] disabled:cursor-not-allowed disabled:text-[#CBD5E1]"
+                        >
+                          +
+                        </button>
                       </div>
                     );
                   })}
                 </div>
 
-                {!isMock &&
-                  targetJoints.some((v, i) => {
-                    const cur = status.joints_deg?.[i];
-                    return cur !== undefined && v !== '' && Math.abs(Number(v) - cur) > maxStepDeg;
-                  }) && (
-                    <p className="rounded-md border border-red-200 bg-red-50 px-3 py-1.5 text-[11px] font-medium text-[#DC2626]">
-                      One or more joints change by more than {maxStepDeg}°. The backend will reject this request.
-                    </p>
-                  )}
-
-                {/* Speed Override */}
-                <div className="flex items-center justify-between gap-3 rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] px-3 py-2">
-                  <span className="text-xs font-semibold text-[#475569]">Speed (≤ {maxSpeedPct}%)</span>
-                  <div className="flex items-center gap-2">
-                    <input
-                      type="range"
-                      min="1"
-                      max={maxSpeedPct}
-                      step="1"
-                      value={Math.min(Number(speedPct) || 1, maxSpeedPct)}
-                      disabled={movejLocked && jogLocked}
-                      onChange={(e) => setSpeedPct(e.target.value)}
-                      aria-label="Speed slider"
-                      className="w-28 accent-[#087FC1]"
-                    />
-                    <input
-                      type="number"
-                      min="1"
-                      max={maxSpeedPct}
-                      step="1"
-                      value={speedPct}
-                      disabled={movejLocked && jogLocked}
-                      onChange={(e) => setSpeedPct(e.target.value)}
-                      aria-label="Speed percentage"
-                      className={`${inputBase} h-7 w-14`}
-                    />
-                    <span className="text-xs text-[#64748B]">%</span>
-                  </div>
-                </div>
-
-                {/* Preset & Submit Row */}
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div className="flex flex-wrap gap-1.5">
-                    {isMock && (
-                      <>
-                        <button type="button" onClick={handleLoadDemoPose} className={ghostBtn}>
-                          Demo pose
-                        </button>
-                        <button
-                          type="button"
-                          onClick={handleRequestHome}
-                          disabled={busy || !status.connected || Boolean(activeCmd)}
-                          title="Mock simulation Home [0,-30,60,0,45,0] (not real FR5 Home)"
-                          className={ghostBtn}
-                        >
-                          <Home className="h-3.5 w-3.5" />
-                          Home
-                        </button>
-                      </>
-                    )}
-                  </div>
-
+                {/* Bottom 3-Button Bar matching Mockup 2 */}
+                <div className="grid grid-cols-3 gap-2.5 pt-2">
                   <button
                     type="submit"
                     disabled={Boolean(movejBlock) || busy}
                     title={movejBlock ? LOCK_TOOLTIP : undefined}
-                    className="inline-flex h-10 items-center gap-1.5 rounded-lg bg-[#087FC1] px-4 text-xs font-semibold text-white hover:bg-[#076EA8] disabled:cursor-not-allowed disabled:bg-[#CBD5E1] disabled:text-[#64748B]"
+                    className="inline-flex h-10 items-center justify-center gap-1.5 rounded-lg bg-[#087FC1] px-3 text-xs font-semibold text-white shadow-2xs hover:bg-[#076EA8] disabled:cursor-not-allowed disabled:bg-[#E2E8F0] disabled:text-[#64748B]"
                   >
                     <Play className="h-3.5 w-3.5" />
                     {isMock ? 'Request Mock MoveJ' : 'Request Supervised MoveJ'}
                   </button>
+
+                  <button
+                    type="button"
+                    onClick={handleStopMotion}
+                    disabled={stopLocked || busy || !status.connected}
+                    title={stopLocked ? LOCK_TOOLTIP : 'Out-of-band software stop (NOT a physical E-Stop)'}
+                    className="inline-flex h-10 items-center justify-center gap-1.5 rounded-lg border border-red-200 bg-red-50 px-3 text-xs font-semibold text-[#DC2626] hover:bg-red-100 disabled:cursor-not-allowed disabled:border-[#E2E8F0] disabled:bg-[#F8FAFC] disabled:text-[#94A3B8]"
+                  >
+                    <OctagonX className="h-3.5 w-3.5" />
+                    {stopLocked ? 'Software Stop (Locked)' : isMock ? 'Mock Stop' : 'Stop'}
+                  </button>
+
+                  {isMock ? (
+                    <button
+                      type="button"
+                      onClick={handleRequestHome}
+                      disabled={busy || !status.connected || Boolean(activeCmd)}
+                      className="inline-flex h-10 items-center justify-center gap-1.5 rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] px-3 text-xs font-semibold text-[#172B43] hover:bg-[#F1F5F9] disabled:cursor-not-allowed disabled:text-[#94A3B8]"
+                    >
+                      <Home className="h-3.5 w-3.5" />
+                      Home
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => handleRequestServiceCommand('reset_error')}
+                      disabled={serviceLocked || busy || !status.connected || Boolean(activeCmd)}
+                      className="inline-flex h-10 items-center justify-center gap-1.5 rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] px-3 text-xs font-semibold text-[#172B43] hover:bg-[#F1F5F9] disabled:cursor-not-allowed disabled:text-[#94A3B8]"
+                    >
+                      <Wrench className="h-3.5 w-3.5" />
+                      Reset Error
+                    </button>
+                  )}
                 </div>
 
                 {movejBlock && (
                   <p className="flex items-center gap-1.5 text-xs font-medium text-[#B45309]">
-                    <Lock className="h-3.5 w-3.5" />
+                    <Lock className="h-3.5 w-3.5 shrink-0" />
                     {movejBlock}
                   </p>
                 )}
               </form>
             )}
 
+            {/* Tab 2: Jog (Joint or Cartesian) */}
             {controlTab === 'jog' && (
               <div className="space-y-3.5">
-                {physicalMovelUnlocked && (
-                  <div>
-                    <span className="mb-1 block text-[11px] font-semibold text-[#64748B]">Jog Frame</span>
-                    <div className="flex flex-wrap gap-1">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  {physicalMovelUnlocked && (
+                    <div className="flex gap-1">
                       {(['joint', 'base', 'tool', 'workobject'] as const).map((frame) => (
                         <button
                           key={frame}
@@ -946,59 +828,35 @@ export const MotionControl: React.FC = () => {
                             setJogFrame(frame);
                             setJogHoverPreview(null);
                           }}
-                          className={`h-7 rounded-md border px-2.5 text-xs font-semibold capitalize ${
+                          className={`h-7 rounded-md border px-2 text-xs font-semibold capitalize ${
                             jogFrame === frame
                               ? 'border-[#087FC1] bg-sky-50 text-[#087FC1]'
-                              : 'border-[#E2E8F0] bg-white text-[#64748B] hover:bg-[#F8FAFC]'
+                              : 'border-[#E2E8F0] bg-white text-[#64748B]'
                           }`}
                         >
                           {frame}
                         </button>
                       ))}
                     </div>
+                  )}
+                  <div className="flex flex-wrap gap-1">
+                    {jogSteps.map((stepVal) => (
+                      <button
+                        key={stepVal}
+                        type="button"
+                        disabled={jogLocked}
+                        onClick={() => setJogStepDeg(stepVal)}
+                        className={`h-7 rounded-md border px-2 font-mono text-xs font-semibold disabled:opacity-50 ${
+                          jogStepDeg === stepVal
+                            ? 'border-[#087FC1] bg-sky-50 text-[#087FC1]'
+                            : 'border-[#E2E8F0] bg-white text-[#64748B]'
+                        }`}
+                      >
+                        {stepVal}
+                        {jogFrame === 'joint' ? '°' : ''}
+                      </button>
+                    ))}
                   </div>
-                )}
-
-                <div className="flex flex-wrap items-end justify-between gap-3">
-                  <div>
-                    <span className="mb-1 block text-[11px] font-semibold text-[#64748B]">
-                      Step size (max {maxJogStepDeg}
-                      {jogFrame === 'joint' ? '°' : ' mm/°'})
-                    </span>
-                    <div className="flex flex-wrap gap-1">
-                      {jogSteps.map((stepVal) => (
-                        <button
-                          key={stepVal}
-                          type="button"
-                          disabled={jogLocked}
-                          onClick={() => setJogStepDeg(stepVal)}
-                          aria-pressed={jogStepDeg === stepVal}
-                          className={`h-8 rounded-lg border px-2.5 font-mono text-xs font-semibold disabled:opacity-50 ${
-                            jogStepDeg === stepVal
-                              ? 'border-[#087FC1] bg-sky-50 text-[#087FC1]'
-                              : 'border-[#E2E8F0] bg-white text-[#64748B] hover:bg-[#F8FAFC]'
-                          }`}
-                        >
-                          {stepVal}
-                          {jogFrame === 'joint' ? '°' : ''}
-                        </button>
-                      ))}
-                    </div>
-                  </div>
-                  <label className="block">
-                    <span className="mb-1 block text-[11px] font-semibold text-[#64748B]">Speed (≤ {maxSpeedPct}%)</span>
-                    <input
-                      type="number"
-                      min="1"
-                      max={maxSpeedPct}
-                      step="1"
-                      value={speedPct}
-                      disabled={jogLocked}
-                      onChange={(e) => setSpeedPct(e.target.value)}
-                      aria-label="Jog speed percentage"
-                      className={`${inputBase} h-8 w-20`}
-                    />
-                  </label>
                 </div>
 
                 <div className="space-y-2">
@@ -1008,12 +866,12 @@ export const MotionControl: React.FC = () => {
                     const cur = status.connected ? (isJointFrame ? status.joints_deg?.[axis - 1] : status.tcp_mm_deg?.[axis - 1]) : undefined;
                     const unit = isJointFrame || axis >= 4 ? '°' : 'mm';
                     return (
-                      <div key={axis} className="flex items-center justify-between rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] px-3 py-2">
-                        <div className="flex items-center gap-2">
-                          <span className="inline-flex h-5 w-8 items-center justify-center rounded bg-[#172B43] font-mono text-[11px] font-bold text-white">
+                      <div key={axis} className="flex items-center justify-between rounded-lg border border-[#E2E8F0] bg-[#FAFBFD] px-3 py-2">
+                        <div className="flex items-center gap-2.5">
+                          <span className="flex h-7 w-8 items-center justify-center rounded-md bg-[#F1F5F9] font-mono text-xs font-bold text-[#172B43]">
                             {axisLabel}
                           </span>
-                          <span className="font-mono text-xs tabular-nums text-[#475569]">
+                          <span className="font-mono text-xs font-semibold tabular-nums text-[#475569]">
                             {cur !== undefined ? `${cur.toFixed(2)}${unit}` : '--'}
                           </span>
                         </div>
@@ -1025,8 +883,7 @@ export const MotionControl: React.FC = () => {
                             onMouseLeave={() => setJogHoverPreview(null)}
                             onClick={() => handleRequestJog(axis, -1)}
                             aria-label={`Jog ${axisLabel} minus`}
-                            title={jogBlock ? LOCK_TOOLTIP : `Queue Jog ${axisLabel} −${jogStepDeg}${unit}`}
-                            className="h-8 min-w-14 rounded-md border border-[#E2E8F0] bg-white px-2.5 font-mono text-xs font-bold text-[#172B43] hover:bg-sky-50 hover:text-[#087FC1] disabled:cursor-not-allowed disabled:text-[#94A3B8]"
+                            className="h-8 min-w-14 rounded-lg border border-[#E2E8F0] bg-white px-2.5 font-mono text-xs font-bold text-[#172B43] hover:bg-sky-50 hover:text-[#087FC1] disabled:cursor-not-allowed disabled:text-[#94A3B8]"
                           >
                             −{jogStepDeg}
                             {unit}
@@ -1038,8 +895,7 @@ export const MotionControl: React.FC = () => {
                             onMouseLeave={() => setJogHoverPreview(null)}
                             onClick={() => handleRequestJog(axis, 1)}
                             aria-label={`Jog ${axisLabel} plus`}
-                            title={jogBlock ? LOCK_TOOLTIP : `Queue Jog ${axisLabel} +${jogStepDeg}${unit}`}
-                            className="h-8 min-w-14 rounded-md border border-[#E2E8F0] bg-white px-2.5 font-mono text-xs font-bold text-[#172B43] hover:bg-sky-50 hover:text-[#087FC1] disabled:cursor-not-allowed disabled:text-[#94A3B8]"
+                            className="h-8 min-w-14 rounded-lg border border-[#E2E8F0] bg-white px-2.5 font-mono text-xs font-bold text-[#172B43] hover:bg-sky-50 hover:text-[#087FC1] disabled:cursor-not-allowed disabled:text-[#94A3B8]"
                           >
                             +{jogStepDeg}
                             {unit}
@@ -1050,22 +906,31 @@ export const MotionControl: React.FC = () => {
                   })}
                 </div>
 
-                {jogBlock ? (
+                <button
+                  type="button"
+                  onClick={handleStopMotion}
+                  disabled={stopLocked || busy || !status.connected}
+                  className="inline-flex h-10 w-full items-center justify-center gap-1.5 rounded-lg border border-red-200 bg-red-50 text-xs font-semibold text-[#DC2626] hover:bg-red-100 disabled:cursor-not-allowed disabled:border-[#E2E8F0] disabled:bg-[#F8FAFC] disabled:text-[#94A3B8]"
+                >
+                  <OctagonX className="h-4 w-4" />
+                  {stopLocked ? 'Software Stop (Locked)' : isMock ? 'Mock Stop' : 'Stop'}
+                </button>
+
+                {jogBlock && (
                   <p className="flex items-center gap-1.5 text-xs font-medium text-[#B45309]">
-                    <Lock className="h-3.5 w-3.5" />
+                    <Lock className="h-3.5 w-3.5 shrink-0" />
                     {jogBlock}
                   </p>
-                ) : (
-                  <p className="text-xs text-[#64748B]">Each click queues one bounded step for approval.</p>
                 )}
               </div>
             )}
 
+            {/* Tab 3: Cartesian MoveL */}
             {controlTab === 'movel' && (
               <form onSubmit={handleRequestMoveL} className="space-y-3.5">
-                <div className="grid grid-cols-2 gap-2">
+                <div className="grid grid-cols-2 gap-2.5">
                   {CARTESIAN_LABELS.map((label, idx) => (
-                    <label key={label} className="rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] px-2.5 py-1.5">
+                    <label key={label} className="rounded-lg border border-[#E2E8F0] bg-[#FAFBFD] px-3 py-2">
                       <span className="block text-[10px] font-semibold text-[#64748B]">{label}</span>
                       <input
                         type="number"
@@ -1084,71 +949,139 @@ export const MotionControl: React.FC = () => {
                     </label>
                   ))}
                 </div>
-
-                <div className="flex items-center justify-between gap-3 rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] px-3 py-2">
-                  <span className="text-xs font-semibold text-[#475569]">Speed (≤ {maxSpeedPct}%)</span>
-                  <div className="flex items-center gap-2">
-                    <input
-                      type="range"
-                      min="1"
-                      max={maxSpeedPct}
-                      step="1"
-                      value={Math.min(Number(speedPct) || 1, maxSpeedPct)}
-                      disabled={movelLocked}
-                      onChange={(e) => setSpeedPct(e.target.value)}
-                      className="w-28 accent-[#087FC1]"
-                    />
-                    <input
-                      type="number"
-                      min="1"
-                      max={maxSpeedPct}
-                      step="1"
-                      value={speedPct}
-                      disabled={movelLocked}
-                      onChange={(e) => setSpeedPct(e.target.value)}
-                      className={`${inputBase} h-7 w-14`}
-                    />
-                    <span className="text-xs text-[#64748B]">%</span>
-                  </div>
-                </div>
-
-                <div className="flex flex-wrap items-center justify-end gap-2">
+                <div className="grid grid-cols-2 gap-2.5">
                   <button
                     type="submit"
                     disabled={Boolean(movelBlock) || busy}
-                    className="inline-flex h-10 items-center gap-1.5 rounded-lg bg-[#087FC1] px-4 text-xs font-semibold text-white hover:bg-[#076EA8] disabled:cursor-not-allowed disabled:bg-[#CBD5E1] disabled:text-[#64748B]"
+                    className="inline-flex h-10 items-center justify-center gap-1.5 rounded-lg bg-[#087FC1] text-xs font-semibold text-white hover:bg-[#076EA8] disabled:bg-[#CBD5E1] disabled:text-[#64748B]"
                   >
                     <Play className="h-3.5 w-3.5" />
                     Request MoveL
                   </button>
+                  <button
+                    type="button"
+                    onClick={handleStopMotion}
+                    disabled={stopLocked || busy || !status.connected}
+                    className="inline-flex h-10 items-center justify-center gap-1.5 rounded-lg border border-red-200 bg-red-50 text-xs font-semibold text-[#DC2626] hover:bg-red-100 disabled:border-[#E2E8F0] disabled:bg-[#F8FAFC] disabled:text-[#94A3B8]"
+                  >
+                    <OctagonX className="h-3.5 w-3.5" />
+                    Stop
+                  </button>
                 </div>
-
-                {movelBlock && (
-                  <p className="flex items-center gap-1.5 text-xs font-medium text-[#B45309]">
-                    <Lock className="h-3.5 w-3.5" />
-                    {movelBlock}
-                  </p>
-                )}
               </form>
             )}
-          </Card>
 
-          {/* Service & Cartesian Controls (unlocked when opted in, locked otherwise) */}
-          <Card
-            title={physicalServiceUnlocked || physicalMovelUnlocked ? 'Servo, Error & Cartesian Controls' : 'Not available yet'}
-            subtitle={
-              physicalServiceUnlocked || physicalMovelUnlocked
-                ? 'Actions queue for operator approval before executing on the FR5 controller.'
-                : 'Locked until local config opt-in is enabled.'
-            }
-            bodyClassName="flex flex-wrap gap-1.5"
-          >
+            {/* Compact Integrated Gripper (ELGPS40-100) */}
+            <div className="mt-4 border-t border-[#F1F5F9] pt-4">
+              <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2">
+                <span className="text-xs font-bold text-[#172B43]">Gripper (ELGPS40-100)</span>
+                <div className="flex items-center gap-1.5">
+                  <select
+                    value={gripperIndex}
+                    disabled={gripperLocked}
+                    onChange={(e) => setGripperIndex(Number(e.target.value))}
+                    aria-label="Gripper ID"
+                    className="h-7 rounded-md border border-[#E2E8F0] bg-[#FAFBFD] px-1.5 font-mono text-[11px] font-bold text-[#172B43]"
+                  >
+                    {[1, 2, 3, 4].map((id) => (
+                      <option key={id} value={id}>
+                        ID {id}
+                      </option>
+                    ))}
+                  </select>
+                  <button
+                    type="button"
+                    disabled={gripperLocked || busy || !status.connected || Boolean(activeCmd)}
+                    onClick={() => handleGripperAction('activate_gripper')}
+                    className="h-7 rounded-md border border-emerald-200 bg-emerald-50 px-2 text-[11px] font-semibold text-[#15803D] hover:bg-emerald-100 disabled:border-[#E2E8F0] disabled:bg-[#F8FAFC] disabled:text-[#94A3B8]"
+                  >
+                    Activate
+                  </button>
+                  <button
+                    type="button"
+                    disabled={gripperLocked || busy || !status.connected || Boolean(activeCmd)}
+                    onClick={() => handleGripperAction('reset_gripper')}
+                    className="h-7 rounded-md border border-[#E2E8F0] bg-white px-2 text-[11px] font-semibold text-[#64748B] hover:bg-[#F8FAFC] disabled:text-[#CBD5E1]"
+                  >
+                    Reset
+                  </button>
+                </div>
+              </div>
+
+              <div className="flex items-center gap-2.5">
+                <span className="text-[11px] font-medium text-[#64748B]">Open</span>
+                <input
+                  type="range"
+                  min={0}
+                  max={100}
+                  step={5}
+                  value={gripperPosPct}
+                  disabled={gripperLocked || busy || !status.connected}
+                  onChange={(e) => setGripperPosPct(Number(e.target.value))}
+                  aria-label="Gripper position slider"
+                  className="h-2 flex-1 cursor-pointer accent-[#087FC1] disabled:cursor-not-allowed disabled:opacity-50"
+                />
+                <span className="text-[11px] font-medium text-[#64748B]">Close</span>
+                <span className="w-10 text-right font-mono text-xs font-bold tabular-nums text-[#172B43]">{gripperPosPct}%</span>
+              </div>
+
+              <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    disabled={gripperLocked || busy || !status.connected || Boolean(activeCmd)}
+                    onClick={() => handleMoveGripper(0)}
+                    className={ghostBtn}
+                  >
+                    Open (0%)
+                  </button>
+                  <button
+                    type="button"
+                    disabled={gripperLocked || busy || !status.connected || Boolean(activeCmd)}
+                    onClick={() => handleMoveGripper(100)}
+                    className={ghostBtn}
+                  >
+                    Close (100%)
+                  </button>
+                  <label className="flex items-center gap-1 text-[11px] font-medium text-[#64748B]">
+                    Force
+                    <input
+                      type="number"
+                      min={1}
+                      max={100}
+                      value={gripperForcePct}
+                      disabled={gripperLocked}
+                      onChange={(e) => setGripperForcePct(Number(e.target.value) || 50)}
+                      aria-label="Gripper force percent"
+                      className="h-7 w-12 rounded-md border border-[#E2E8F0] bg-white px-1.5 text-right font-mono text-xs font-semibold text-[#172B43]"
+                    />
+                    %
+                  </label>
+                </div>
+                <button
+                  type="button"
+                  disabled={gripperLocked || busy || !status.connected || Boolean(activeCmd)}
+                  onClick={() => handleMoveGripper(gripperPosPct)}
+                  className="inline-flex h-8 items-center rounded-lg bg-[#087FC1] px-3 text-xs font-semibold text-white hover:bg-[#076EA8] disabled:bg-[#CBD5E1] disabled:text-[#64748B]"
+                >
+                  Set {gripperPosPct}%
+                </button>
+              </div>
+            </div>
+          </section>
+        </div>
+      </div>
+
+      {/* 3. Compact Bottom Controls & Details Bar */}
+      <section className="rounded-xl border border-[#E2E8F0] bg-white shadow-xs">
+        <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3">
+          <div className="flex flex-wrap items-center gap-1.5">
             <button
               type="button"
               disabled={serviceLocked || busy || !status.connected || Boolean(activeCmd) || (requireStat && !stationaryVerified)}
               onClick={() => handleRequestServiceCommand('enable')}
-              title={serviceLocked ? SUBSYSTEM_LOCK_TOOLTIP : 'Queue RobotEnable(1) for approval'}
-              className="inline-flex h-8 items-center gap-1 rounded-md border border-[#E2E8F0] bg-white px-2.5 text-[11px] font-semibold text-[#172B43] hover:bg-emerald-50 hover:text-[#15803D] disabled:cursor-not-allowed disabled:bg-[#F8FAFC] disabled:text-[#94A3B8]"
+              title={serviceLocked ? SUBSYSTEM_LOCK_TOOLTIP : 'Queue RobotEnable(1)'}
+              className="inline-flex h-7 items-center gap-1 rounded-md border border-[#E2E8F0] bg-white px-2.5 text-[11px] font-semibold text-[#172B43] hover:bg-emerald-50 hover:text-[#15803D] disabled:cursor-not-allowed disabled:bg-[#F8FAFC] disabled:text-[#94A3B8]"
             >
               <Power className="h-3 w-3" />
               Enable Servo
@@ -1157,8 +1090,8 @@ export const MotionControl: React.FC = () => {
               type="button"
               disabled={serviceLocked || busy || !status.connected || Boolean(activeCmd)}
               onClick={() => handleRequestServiceCommand('disable')}
-              title={serviceLocked ? SUBSYSTEM_LOCK_TOOLTIP : 'Queue RobotEnable(0) for approval'}
-              className="inline-flex h-8 items-center gap-1 rounded-md border border-[#E2E8F0] bg-white px-2.5 text-[11px] font-semibold text-[#172B43] hover:bg-amber-50 hover:text-[#B45309] disabled:cursor-not-allowed disabled:bg-[#F8FAFC] disabled:text-[#94A3B8]"
+              title={serviceLocked ? SUBSYSTEM_LOCK_TOOLTIP : 'Queue RobotEnable(0)'}
+              className="inline-flex h-7 items-center gap-1 rounded-md border border-[#E2E8F0] bg-white px-2.5 text-[11px] font-semibold text-[#172B43] hover:bg-amber-50 hover:text-[#B45309] disabled:cursor-not-allowed disabled:bg-[#F8FAFC] disabled:text-[#94A3B8]"
             >
               <Power className="h-3 w-3" />
               Disable Servo
@@ -1167,8 +1100,8 @@ export const MotionControl: React.FC = () => {
               type="button"
               disabled={movelLocked}
               onClick={() => setControlTab('movel')}
-              title={movelLocked ? SUBSYSTEM_LOCK_TOOLTIP : 'Open Cartesian MoveL control tab'}
-              className="inline-flex h-8 items-center gap-1 rounded-md border border-[#E2E8F0] bg-white px-2.5 text-[11px] font-semibold text-[#172B43] hover:bg-sky-50 hover:text-[#087FC1] disabled:cursor-not-allowed disabled:bg-[#F8FAFC] disabled:text-[#94A3B8]"
+              title={movelLocked ? SUBSYSTEM_LOCK_TOOLTIP : 'Open Cartesian MoveL'}
+              className="inline-flex h-7 items-center gap-1 rounded-md border border-[#E2E8F0] bg-white px-2.5 text-[11px] font-semibold text-[#172B43] hover:bg-sky-50 hover:text-[#087FC1] disabled:cursor-not-allowed disabled:bg-[#F8FAFC] disabled:text-[#94A3B8]"
             >
               {movelLocked ? <Lock className="h-3 w-3" /> : <Play className="h-3 w-3" />}
               Cartesian MoveL
@@ -1180,38 +1113,20 @@ export const MotionControl: React.FC = () => {
                 setControlTab('jog');
                 setJogFrame('base');
               }}
-              title={jogLocked || !physicalMovelUnlocked ? SUBSYSTEM_LOCK_TOOLTIP : 'Open Cartesian Jog (Base frame)'}
-              className="inline-flex h-8 items-center gap-1 rounded-md border border-[#E2E8F0] bg-white px-2.5 text-[11px] font-semibold text-[#172B43] hover:bg-sky-50 hover:text-[#087FC1] disabled:cursor-not-allowed disabled:bg-[#F8FAFC] disabled:text-[#94A3B8]"
+              title={jogLocked || !physicalMovelUnlocked ? SUBSYSTEM_LOCK_TOOLTIP : 'Open Cartesian Jog'}
+              className="inline-flex h-7 items-center gap-1 rounded-md border border-[#E2E8F0] bg-white px-2.5 text-[11px] font-semibold text-[#172B43] hover:bg-sky-50 hover:text-[#087FC1] disabled:cursor-not-allowed disabled:bg-[#F8FAFC] disabled:text-[#94A3B8]"
             >
               {jogLocked || !physicalMovelUnlocked ? <Lock className="h-3 w-3" /> : <Play className="h-3 w-3" />}
               Cartesian Jog +/-
             </button>
-            <button
-              type="button"
-              disabled={serviceLocked || busy || !status.connected || Boolean(activeCmd)}
-              onClick={() => handleRequestServiceCommand('reset_error')}
-              title={serviceLocked ? SUBSYSTEM_LOCK_TOOLTIP : 'Queue ResetAllError() for approval'}
-              className="inline-flex h-8 items-center gap-1 rounded-md border border-[#E2E8F0] bg-white px-2.5 text-[11px] font-semibold text-[#172B43] hover:bg-sky-50 hover:text-[#087FC1] disabled:cursor-not-allowed disabled:bg-[#F8FAFC] disabled:text-[#94A3B8]"
-            >
-              {serviceLocked ? <Lock className="h-3 w-3" /> : <Wrench className="h-3 w-3" />}
-              Reset Error
-            </button>
-          </Card>
-        </div>
-      </div>
-
-      {/* 4. Collapsible Details */}
-      <section className="rounded-xl border border-[#E2E8F0] bg-white shadow-xs">
-        <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-3">
-          <div>
-            <h2 className="text-sm font-bold text-[#172B43]">Details</h2>
-            <p className="text-xs text-[#64748B]">Limits, TCP pose and command history. Open only when needed.</p>
           </div>
-          <div className="flex gap-1" role="group" aria-label="Detail sections">
+
+          <div className="flex flex-wrap gap-1" role="group" aria-label="Detail sections">
             {(
               [
-                { id: 'limits', label: 'Safety limits' },
-                { id: 'tcp', label: 'TCP pose' },
+                { id: 'limits', label: 'Limits' },
+                { id: 'tcp', label: 'TCP' },
+                { id: 'force', label: 'Force' },
                 { id: 'history', label: `History (${motionState?.history.length ?? 0})` },
               ] as const
             ).map((t) => (
@@ -1220,13 +1135,14 @@ export const MotionControl: React.FC = () => {
                 type="button"
                 aria-pressed={detailsTab === t.id}
                 onClick={() => setDetailsTab((cur) => (cur === t.id ? null : t.id))}
-                className={`h-8 rounded-lg border px-3 text-xs font-semibold ${
+                className={`inline-flex h-7 items-center gap-1 rounded-md border px-2.5 text-[11px] font-semibold ${
                   detailsTab === t.id
                     ? 'border-[#087FC1] bg-sky-50 text-[#087FC1]'
                     : 'border-[#E2E8F0] bg-white text-[#64748B] hover:bg-[#F8FAFC]'
                 }`}
               >
                 {t.label}
+                {detailsTab === t.id ? <ChevronDown className="h-3 w-3" /> : <ChevronRight className="h-3 w-3" />}
               </button>
             ))}
           </div>
@@ -1235,19 +1151,14 @@ export const MotionControl: React.FC = () => {
         {detailsTab && (
           <div className="border-t border-[#F1F5F9] p-4">
             {detailsTab === 'limits' && (
-              <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-                <div className="divide-y divide-[#F1F5F9] rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] px-3 text-xs">
+              <div className="grid grid-cols-1 gap-4 lg:grid-cols-2 text-xs">
+                <div className="divide-y divide-[#F1F5F9] rounded-lg border border-[#E2E8F0] bg-[#FAFBFD] px-3">
                   {[
                     ['Driver', caps?.driver ?? status.driver],
-                    ['Physical MoveJ', physicalMovejUnlocked ? 'Unlocked' : 'Locked'],
-                    ['Physical Jog', physicalJogUnlocked ? 'Unlocked' : 'Locked'],
-                    ['Physical MoveL / Cart Jog', physicalMovelUnlocked ? 'Unlocked' : 'Locked'],
-                    ['Servo & Error Reset', physicalServiceUnlocked ? 'Unlocked' : 'Locked'],
+                    ['MoveJ / Jog / MoveL', `${physicalMovejUnlocked ? 'ON' : 'OFF'} / ${physicalJogUnlocked ? 'ON' : 'OFF'} / ${physicalMovelUnlocked ? 'ON' : 'OFF'}`],
                     ['Unrestricted Limits', unrestrictedLimits ? 'Yes' : 'No'],
-                    ['Pre-flight verified', stationaryVerified ? 'Yes' : 'No'],
-                    ['Euler convention verified', caps?.euler_convention_verified ? 'Yes' : 'No'],
-                    ['Max step (MoveJ / Jog / Teach)', `${maxStepDeg}° / ${maxJogStepDeg}° / ${caps?.max_teach_step_deg ?? 15}°`],
-                    ['Max speed', `${maxSpeedPct}%`],
+                    ['Max Step (MoveJ / Jog / Teach)', `${maxStepDeg}° / ${maxJogStepDeg}° / ${caps?.max_teach_step_deg ?? 15}°`],
+                    ['Max Speed', `${maxSpeedPct}%`],
                   ].map(([k, v]) => (
                     <div key={k} className="flex justify-between py-1.5">
                       <span className="text-[#64748B]">{k}</span>
@@ -1255,23 +1166,29 @@ export const MotionControl: React.FC = () => {
                     </div>
                   ))}
                 </div>
-                <div className="text-xs">
-                  <h3 className="mb-1.5 font-semibold text-[#172B43]">Why is motion locked?</h3>
-                  {caps?.blocked_reasons && caps.blocked_reasons.length > 0 ? (
-                    <ul className="list-disc space-y-0.5 pl-4 text-[#475569]">
-                      {caps.blocked_reasons.map((reason, idx) => (
-                        <li key={idx}>{reason}</li>
-                      ))}
-                    </ul>
-                  ) : (
-                    <p className="text-[#64748B]">{isMock ? 'Simulation mode has no physical locks.' : 'No blocking reasons reported.'}</p>
-                  )}
-                  {!isMock && <p className="mt-2 text-[#64748B]">{LOCK_TOOLTIP}</p>}
-                </div>
+                {stationaryReport ? (
+                  <div className="divide-y divide-[#F1F5F9] rounded-lg border border-[#E2E8F0] bg-[#FAFBFD] px-3 font-mono text-[11px]">
+                    <div className="flex justify-between py-1.5">
+                      <span className="text-[#64748B]">Stop TCP 8080</span>
+                      <span>{stationaryReport.stop_note}</span>
+                    </div>
+                    <div className="flex justify-between py-1.5">
+                      <span className="text-[#64748B]">CNDE</span>
+                      <span>{stationaryReport.cnde_liveliness}</span>
+                    </div>
+                    <div className="flex justify-between py-1.5">
+                      <span className="text-[#64748B]">Euler Check</span>
+                      <span>{stationaryReport.euler_check?.note ?? 'n/a'}</span>
+                    </div>
+                  </div>
+                ) : (
+                  <p className="text-[#64748B]">Run Stationary Verification to inspect stop channel &amp; Euler check residuals.</p>
+                )}
               </div>
             )}
 
             {detailsTab === 'tcp' && <TcpPosePanel />}
+            {detailsTab === 'force' && <ForceSensorPanel />}
 
             {detailsTab === 'history' &&
               (!motionState || motionState.history.length === 0 ? (
@@ -1290,10 +1207,7 @@ export const MotionControl: React.FC = () => {
                     <tbody className="divide-y divide-[#F1F5F9]">
                       {motionState.history.map((item) => (
                         <tr key={item.command_id}>
-                          <td className="py-1.5 pr-2">
-                            <div className="font-semibold text-[#172B43]">{describeCommand(item)}</div>
-                            <div className="font-mono text-[10px] text-[#94A3B8]">{item.command_id.slice(0, 8)}</div>
-                          </td>
+                          <td className="py-1.5 pr-2 font-semibold text-[#172B43]">{describeCommand(item)}</td>
                           <td className="py-1.5 pr-2">
                             <Pill tone={stateTone(item.lifecycle_state)}>{item.lifecycle_state}</Pill>
                           </td>

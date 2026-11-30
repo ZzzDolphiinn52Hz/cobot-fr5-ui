@@ -1,0 +1,364 @@
+"""Teach Action storage (atomic YAML) and sequential background ActionRunner."""
+from __future__ import annotations
+
+from copy import deepcopy
+from datetime import datetime, timezone
+import math
+import os
+from pathlib import Path
+import tempfile
+from threading import Event, RLock, Thread
+import time
+from typing import Any, Literal
+import yaml
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+
+from backend.motion_models import MotionRequestCreate
+
+SCHEMA_VERSION = 1
+
+
+class ActionStoreError(RuntimeError):
+    """Raised when the Teach Action store is malformed or cannot be written."""
+
+
+class ActionStep(BaseModel):
+    """A single no-code step inside a Teach Action sequence."""
+
+    model_config = ConfigDict(extra='forbid')
+
+    id: str = Field(default='', max_length=64)
+    type: Literal['move_j', 'gripper', 'wait']
+    label: str = Field(default='', max_length=80)
+    joints_deg: list[float] | None = None
+    tcp_mm_deg: list[float] | None = None
+    speed_pct: float = Field(default=20.0, gt=0.0, le=100.0)
+    gripper_pos_pct: float | None = Field(default=None, ge=0.0, le=100.0)
+    gripper_force_pct: float = Field(default=50.0, ge=1.0, le=100.0)
+    gripper_index: int = Field(default=2, ge=1, le=8)
+    wait_sec: float | None = Field(default=None, ge=0.05, le=60.0)
+
+    @field_validator('joints_deg')
+    @classmethod
+    def _val_joints(cls, v: list[float] | None) -> list[float] | None:
+        if v is None:
+            return None
+        if len(v) != 6 or not all(math.isfinite(float(x)) for x in v):
+            raise ValueError('move_j step requires exactly 6 finite joint degrees.')
+        return [round(float(x), 3) for x in v]
+
+    @model_validator(mode='after')
+    def _val_step(self) -> 'ActionStep':
+        if self.type == 'move_j' and self.joints_deg is None:
+            raise ValueError('move_j step requires joints_deg.')
+        if self.type == 'gripper' and self.gripper_pos_pct is None:
+            raise ValueError('gripper step requires gripper_pos_pct (0..100).')
+        if self.type == 'wait' and self.wait_sec is None:
+            raise ValueError('wait step requires wait_sec.')
+        return self
+
+
+class TeachActionSaveRequest(BaseModel):
+    model_config = ConfigDict(extra='forbid')
+
+    name: str = Field(min_length=1, max_length=80)
+    steps: list[ActionStep] = Field(min_length=1, max_length=100)
+    overwrite: bool = True
+
+
+class TeachActionRunRequest(BaseModel):
+    model_config = ConfigDict(extra='forbid')
+
+    name: str = Field(default='Untitled Action', max_length=80)
+    steps: list[ActionStep] = Field(min_length=1, max_length=100)
+    loop_count: int = Field(default=1, ge=0, le=1000)
+
+
+class ActionManager:
+    """Atomic YAML persistence for Teach Actions, provenance-tagged by driver."""
+
+    def __init__(self, path: str | Path):
+        self.path = Path(path)
+        self._lock = RLock()
+
+    def _load(self) -> dict[str, Any]:
+        if not self.path.exists():
+            return {'schema_version': SCHEMA_VERSION, 'actions': []}
+        try:
+            with open(self.path, encoding='utf-8') as f:
+                raw = yaml.safe_load(f)
+        except (OSError, yaml.YAMLError) as exc:
+            raise ActionStoreError(f'Could not read action store: {exc}') from exc
+        if not isinstance(raw, dict) or raw.get('schema_version') != SCHEMA_VERSION or not isinstance(raw.get('actions'), list):
+            raise ActionStoreError('Malformed action store.')
+        return raw
+
+    def _write(self, data: dict[str, Any]) -> None:
+        self.path.parent.mkdir(parents=True, exist_ok=True)
+        temp_name = None
+        try:
+            with tempfile.NamedTemporaryFile(
+                'w',
+                encoding='utf-8',
+                newline='\n',
+                dir=self.path.parent,
+                prefix=self.path.name + '.',
+                suffix='.tmp',
+                delete=False,
+            ) as handle:
+                temp_name = handle.name
+                yaml.safe_dump(data, handle, sort_keys=False, allow_unicode=True)
+                handle.flush()
+                os.fsync(handle.fileno())
+            os.replace(temp_name, self.path)
+        except OSError as exc:
+            if temp_name:
+                try:
+                    Path(temp_name).unlink()
+                except OSError:
+                    pass
+            raise ActionStoreError(f'Could not save actions atomically: {exc}') from exc
+
+    def list_actions(self, driver: str | None = None) -> list[dict[str, Any]]:
+        with self._lock:
+            items = self._load()['actions']
+            if driver is not None:
+                items = [item for item in items if item.get('driver') == driver]
+            return deepcopy(items)
+
+    def save_action(
+        self,
+        name: str,
+        steps: list[ActionStep],
+        *,
+        driver: str,
+        overwrite: bool = True,
+    ) -> dict[str, Any]:
+        clean_name = name.strip()
+        if not clean_name or len(clean_name) > 80 or any(ch in clean_name for ch in '\\/:*?"<>|'):
+            raise ValueError('Action name must be 1-80 characters with no path-reserved characters.')
+        if driver not in ('mock', 'fairino'):
+            raise ValueError(f'Unsupported driver {driver!r}.')
+
+        with self._lock:
+            data = self._load()
+            folded = clean_name.casefold()
+            match_idx = None
+            for idx, item in enumerate(data['actions']):
+                if str(item.get('name', '')).casefold() == folded:
+                    if item.get('driver') != driver:
+                        raise PermissionError(
+                            f'Cannot overwrite {item.get("driver")!r} action while running driver={driver!r}.'
+                        )
+                    match_idx = idx
+                    break
+            if match_idx is not None and not overwrite:
+                raise FileExistsError(f'Action {clean_name!r} already exists.')
+
+            now = datetime.now(timezone.utc).isoformat()
+            created = data['actions'][match_idx]['created_at_utc'] if match_idx is not None else now
+            entry = {
+                'name': clean_name,
+                'driver': driver,
+                'steps': [s.model_dump() for s in steps],
+                'created_at_utc': created,
+                'updated_at_utc': now,
+            }
+            if match_idx is not None:
+                data['actions'][match_idx] = entry
+            else:
+                data['actions'].append(entry)
+            self._write(data)
+            return deepcopy(entry)
+
+    def delete_action(self, name: str, *, driver: str) -> dict[str, Any]:
+        folded = name.strip().casefold()
+        with self._lock:
+            data = self._load()
+            kept = []
+            deleted = None
+            for item in data['actions']:
+                if str(item.get('name', '')).casefold() == folded:
+                    if item.get('driver') != driver:
+                        raise PermissionError(
+                            f'Cannot delete {item.get("driver")!r} action while running driver={driver!r}.'
+                        )
+                    deleted = item['name']
+                else:
+                    kept.append(item)
+            if deleted is None:
+                raise KeyError(f'Action {name!r} not found.')
+            data['actions'] = kept
+            self._write(data)
+            return {'deleted': deleted}
+
+
+class ActionRunner:
+    """Executes a Teach Action step-by-step on RobotService with immediate OOB stop."""
+
+    def __init__(self, service: Any, telemetry_service: Any):
+        self._service = service
+        self._telemetry = telemetry_service
+        self._lock = RLock()
+        self._stop_event = Event()
+        self._thread: Thread | None = None
+        self._drag_teach = False
+        self._state: dict[str, Any] = {
+            'running': False,
+            'state': 'idle',
+            'action_name': None,
+            'current_step_index': None,
+            'total_steps': 0,
+            'current_loop': 0,
+            'loop_count': 1,
+            'drag_teach': False,
+            'message': '',
+        }
+
+    def get_status(self) -> dict[str, Any]:
+        with self._lock:
+            snap = dict(self._state)
+            snap['drag_teach'] = self._drag_teach
+            return snap
+
+    def set_drag_teach(self, enabled: bool) -> dict[str, Any]:
+        with self._lock:
+            if self._state['running'] and enabled:
+                raise RuntimeError('Cannot enable Hand-Guide while an action sequence is running.')
+        rc = self._telemetry.run_serialized(self._service.driver.set_drag_teach, bool(enabled))
+        if int(rc) != 0:
+            raise RuntimeError(f'DragTeachSwitch returned error code {rc}.')
+        with self._lock:
+            self._drag_teach = bool(enabled)
+            return self.get_status()
+
+    def start(self, name: str, steps: list[ActionStep], loop_count: int = 1) -> dict[str, Any]:
+        with self._lock:
+            if self._state['running']:
+                raise RuntimeError('Another Teach Action is already running.')
+            self._stop_event.clear()
+            self._state = {
+                'running': True,
+                'state': 'running',
+                'action_name': name,
+                'current_step_index': 0,
+                'total_steps': len(steps),
+                'current_loop': 1,
+                'loop_count': int(loop_count),
+                'drag_teach': self._drag_teach,
+                'message': f'Running "{name}"...',
+            }
+            self._thread = Thread(
+                target=self._run_loop,
+                args=(name, list(steps), int(loop_count)),
+                daemon=True,
+                name='fr5-action-runner',
+            )
+            self._thread.start()
+            return self.get_status()
+
+    def stop(self) -> dict[str, Any]:
+        self._stop_event.set()
+        try:
+            self._service.stop_motion_oob()
+        except Exception:
+            pass
+        with self._lock:
+            if self._state['running']:
+                self._state['state'] = 'stopped'
+                self._state['message'] = 'Stopped by operator.'
+            return self.get_status()
+
+    def _sleep_interruptible(self, seconds: float) -> bool:
+        deadline = time.monotonic() + max(0.0, float(seconds))
+        while time.monotonic() < deadline:
+            if self._stop_event.is_set():
+                return False
+            time.sleep(min(0.05, max(0.0, deadline - time.monotonic())))
+        return not self._stop_event.is_set()
+
+    def _run_loop(self, name: str, steps: list[ActionStep], loop_count: int) -> None:
+        try:
+            # Ensure Hand-Guide (DragTeach) is turned OFF before automated execution
+            if self._drag_teach:
+                rc = self._telemetry.run_serialized(self._service.driver.set_drag_teach, False)
+                if int(rc) == 0:
+                    with self._lock:
+                        self._drag_teach = False
+
+            loop_num = 0
+            while not self._stop_event.is_set():
+                loop_num += 1
+                if loop_count > 0 and loop_num > loop_count:
+                    break
+                with self._lock:
+                    self._state['current_loop'] = loop_num
+
+                for idx, step in enumerate(steps):
+                    if self._stop_event.is_set():
+                        break
+                    with self._lock:
+                        self._state['current_step_index'] = idx
+                        self._state['message'] = f'Step {idx + 1}/{len(steps)}: {step.label or step.type}'
+
+                    if step.type == 'wait':
+                        if not self._sleep_interruptible(float(step.wait_sec or 0.5)):
+                            break
+                        continue
+
+                    if step.type == 'gripper':
+                        req = MotionRequestCreate(
+                            command_type='set_gripper',
+                            command_source='teach_point',
+                            requested_speed_pct=50.0,
+                            target={
+                                'gripper_index': step.gripper_index,
+                                'gripper_pos_pct': step.gripper_pos_pct,
+                                'gripper_force_pct': step.gripper_force_pct,
+                            },
+                        )
+                        cmd = self._telemetry.run_serialized(self._service.request_motion, req)
+                        res = self._telemetry.run_serialized(self._service.approve_motion, cmd['command_id'])
+                        if res['lifecycle_state'] not in ('completed', 'executing'):
+                            raise RuntimeError(res.get('error_message') or f'Gripper step failed ({res["lifecycle_state"]}).')
+                        if not self._sleep_interruptible(0.7):
+                            break
+                        continue
+
+                    if step.type == 'move_j':
+                        req = MotionRequestCreate(
+                            command_type='move_j',
+                            command_source='teach_point',
+                            requested_speed_pct=step.speed_pct,
+                            target={
+                                'joints_deg': step.joints_deg,
+                                'source_position_name': step.label or f'Step {idx + 1}',
+                            },
+                        )
+                        cmd = self._telemetry.run_serialized(self._service.request_motion, req)
+                        cmd_id = cmd['command_id']
+                        res = self._telemetry.run_serialized(self._service.approve_motion, cmd_id)
+                        while res['lifecycle_state'] in ('pending', 'approved', 'executing', 'stop_requested'):
+                            if self._stop_event.is_set():
+                                break
+                            time.sleep(0.1)
+                            res = self._telemetry.run_serialized(self._service.get_motion_command, cmd_id)
+                        if self._stop_event.is_set():
+                            break
+                        if res['lifecycle_state'] != 'completed':
+                            raise RuntimeError(res.get('error_message') or f'MoveJ step {idx + 1} ended in {res["lifecycle_state"]}.')
+
+            with self._lock:
+                self._state['running'] = False
+                if self._stop_event.is_set():
+                    self._state['state'] = 'stopped'
+                    self._state['message'] = f'Stopped "{name}".'
+                else:
+                    self._state['state'] = 'completed'
+                    self._state['current_step_index'] = None
+                    self._state['message'] = f'Completed "{name}".'
+        except Exception as exc:
+            with self._lock:
+                self._state['running'] = False
+                self._state['state'] = 'failed'
+                self._state['message'] = str(exc)

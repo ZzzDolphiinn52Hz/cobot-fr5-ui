@@ -59,6 +59,7 @@ class RobotStatusResponse(BaseModel):
     flange_pose_mm_deg: list[float] | None = None
     tool_offset_mm_deg: list[float] | None = None
     wobj_offset_mm_deg: list[float] | None = None
+    ft_sensor_data: list[float] | None = None
     gripper: str = 'unknown'
     motion_supported: bool = False
     robot_mode: str | None = None

@@ -40,6 +40,7 @@ class RobotStatus:
     flange_pose_mm_deg: tuple[float, ...] | None = None
     tool_offset_mm_deg: tuple[float, ...] | None = None
     wobj_offset_mm_deg: tuple[float, ...] | None = None
+    ft_sensor_data: tuple[float, ...] | None = None
     telemetry_source: str | None = None
     read_duration_ms: float | None = None
     end_to_end_latency: str = 'unknown'

@@ -61,21 +61,24 @@ async def get_position(
 
 
 @router.post('', response_model=PositionDetailResponse, status_code=status.HTTP_201_CREATED)
-async def create_mock_position(
+async def create_position(
     body: PositionCreateRequest,
     container: AppContainer = Depends(get_container),
     ctx: RequestContext = Depends(get_request_context),
 ):
     driver_name = container.config['driver']
-    container.authorizer.authorize_mock_position_mutation(ctx, driver_name)
+    read_only = bool(container.config.get('read_only', True))
+    container.authorizer.authorize_mock_position_mutation(ctx, driver_name, read_only=read_only)
 
     def _capture():
-        # Protect any pre-existing real fairino positions from being overwritten by mock capture.
+        # Prevent cross-driver overwrite (mock cannot overwrite fairino, fairino cannot overwrite mock).
         existing = container.service.list_positions(None)
         folded = body.name.strip().casefold()
         for item in existing:
-            if item['name'].casefold() == folded and item.get('driver') != 'mock':
-                raise PermissionError('Cannot overwrite a non-mock Teach Point snapshot.')
+            if item['name'].casefold() == folded and item.get('driver') != driver_name:
+                raise PermissionError(
+                    f'Cannot overwrite a {item.get("driver")!r} Teach Point snapshot while running driver={driver_name!r}.'
+                )
         return container.service.capture_position(body.name, overwrite=body.overwrite)
 
     try:
@@ -93,13 +96,14 @@ async def create_mock_position(
 
 
 @router.delete('/{position_id}', response_model=PositionDeleteResponse)
-async def delete_mock_position(
+async def delete_position(
     position_id: str,
     container: AppContainer = Depends(get_container),
     ctx: RequestContext = Depends(get_request_context),
 ):
     driver_name = container.config['driver']
-    container.authorizer.authorize_mock_position_mutation(ctx, driver_name)
+    read_only = bool(container.config.get('read_only', True))
+    container.authorizer.authorize_mock_position_mutation(ctx, driver_name, read_only=read_only)
 
     def _delete():
         items = container.service.list_positions(None)
@@ -107,8 +111,10 @@ async def delete_mock_position(
         if found is None:
             raise KeyError(f'Position {position_id!r} not found.')
         _idx, item = found
-        if item.get('driver') != 'mock':
-            raise PermissionError('Cannot delete a non-mock Teach Point snapshot via Web API.')
+        if item.get('driver') != driver_name:
+            raise PermissionError(
+                f'Cannot delete a {item.get("driver")!r} Teach Point while running driver={driver_name!r}.'
+            )
         return container.service.delete_position(item['name'])
 
     try:

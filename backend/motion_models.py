@@ -17,6 +17,9 @@ MotionCommandType = Literal[
     'reset_error',
     'stop',
     'move_home',
+    'activate_gripper',
+    'reset_gripper',
+    'set_gripper',
     'open_gripper',
     'close_gripper',
 ]
@@ -97,6 +100,9 @@ class MotionTargetPayload(BaseModel):
     jog_frame: Literal['joint', 'base', 'tool', 'workobject'] | None = None
     tool_id: int | None = Field(default=None, ge=0, le=14)
     workobject_id: int | None = Field(default=None, ge=0, le=14)
+    gripper_index: int | None = Field(default=None, ge=1, le=8)
+    gripper_pos_pct: float | None = Field(default=None, ge=0.0, le=100.0)
+    gripper_force_pct: float | None = Field(default=None, ge=0.0, le=100.0)
     source_position_name: str | None = Field(default=None, max_length=80)
     source_position_driver: Literal['mock', 'fairino'] | None = None
     units: dict[str, str] = Field(

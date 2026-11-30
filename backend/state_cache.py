@@ -52,6 +52,7 @@ class RobotStateCache:
             'sub_error_code': None,
             'tool_id': None,
             'workobject_id': None,
+            'ft_sensor_data': None,
             'emergency_stop': None,
             'collision_detected': None,
             'safety_stop0': None,
@@ -98,7 +99,7 @@ class RobotStateCache:
         with self._lock:
             self._sequence += 1
             snap = deepcopy(status)
-            for key in ('joints_deg', 'tcp_mm_deg', 'flange_pose_mm_deg', 'tool_offset_mm_deg', 'wobj_offset_mm_deg'):
+            for key in ('joints_deg', 'tcp_mm_deg', 'flange_pose_mm_deg', 'tool_offset_mm_deg', 'wobj_offset_mm_deg', 'ft_sensor_data'):
                 snap[key] = self._normalize_six(snap.get(key))
             snap['diagnostics'] = list(snap.get('diagnostics') or ())
             snap['sequence'] = self._sequence

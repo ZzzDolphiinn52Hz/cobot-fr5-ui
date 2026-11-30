@@ -69,6 +69,7 @@ export interface RobotStatusSnapshot {
   flange_pose_mm_deg: number[] | null;
   tool_offset_mm_deg: number[] | null;
   wobj_offset_mm_deg: number[] | null;
+  ft_sensor_data?: number[] | null;
   gripper: string;
   motion_supported: boolean;
   robot_mode: string | null;
@@ -285,6 +286,9 @@ export type MotionCommandType =
   | 'reset_error'
   | 'stop'
   | 'move_home'
+  | 'activate_gripper'
+  | 'reset_gripper'
+  | 'set_gripper'
   | 'open_gripper'
   | 'close_gripper';
 
@@ -317,6 +321,9 @@ export interface MotionTargetPayload {
   jog_frame?: 'joint' | 'base' | 'tool' | 'workobject' | null;
   tool_id?: number | null;
   workobject_id?: number | null;
+  gripper_index?: number | null;
+  gripper_pos_pct?: number | null;
+  gripper_force_pct?: number | null;
   source_position_name?: string | null;
   source_position_driver?: 'mock' | 'fairino' | null;
   units?: Record<string, string>;
@@ -441,4 +448,59 @@ export interface MotionRequestCreatePayload {
   requested_speed_pct: number;
   target?: MotionTargetPayload;
   note?: string;
+}
+
+export type ActionStepType = 'move_j' | 'gripper' | 'wait';
+
+export interface ActionStep {
+  id: string;
+  type: ActionStepType;
+  label: string;
+  joints_deg?: number[] | null;
+  tcp_mm_deg?: number[] | null;
+  speed_pct?: number;
+  gripper_index?: number;
+  gripper_pos_pct?: number;
+  gripper_force_pct?: number;
+  wait_sec?: number;
+}
+
+export interface TeachActionItem {
+  name: string;
+  driver: string;
+  updated_at_utc: string;
+  steps: ActionStep[];
+}
+
+export interface ActionListResponse {
+  request_id: string;
+  count: number;
+  actions: TeachActionItem[];
+}
+
+export interface ActionDetailResponse {
+  request_id: string;
+  action: TeachActionItem;
+}
+
+export interface ActionDeleteResponse {
+  request_id: string;
+  deleted: string;
+}
+
+export interface ActionRunnerState {
+  running: boolean;
+  action_name: string | null;
+  current_step_index: number | null;
+  total_steps: number;
+  current_loop: number;
+  loop_count: number;
+  state: 'idle' | 'running' | 'completed' | 'stopped' | 'failed';
+  message: string;
+  drag_teach: boolean;
+}
+
+export interface ActionRunnerResponse {
+  request_id: string;
+  runner: ActionRunnerState;
 }

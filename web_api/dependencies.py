@@ -37,17 +37,22 @@ class CommandAuthorizer:
                 detail='Connection management is restricted to localhost in Phase 2.4.',
             )
 
-    def authorize_mock_position_mutation(self, ctx: RequestContext, driver_name: str) -> None:
+    def authorize_mock_position_mutation(
+        self, ctx: RequestContext, driver_name: str, *, read_only: bool = True
+    ) -> None:
         if not ctx.is_localhost:
             raise HTTPException(
                 status_code=status.HTTP_403_FORBIDDEN,
-                detail='Position mutations are restricted to localhost in Phase 2.4.',
+                detail='Position mutations are restricted to localhost.',
             )
-        if driver_name != 'mock':
-            raise HTTPException(
-                status_code=status.HTTP_403_FORBIDDEN,
-                detail='Web position write/delete is allowed in Mock Mode only; real Teach Point data is protected.',
-            )
+        if driver_name == 'mock':
+            return
+        if driver_name == 'fairino' and not read_only:
+            return
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail='Web position write/delete requires Mock Mode or read_only=false on Fairino; real Teach Point data is protected.',
+        )
 
     def authorize_stationary_probe(self, ctx: RequestContext) -> None:
         if not ctx.is_localhost:
@@ -85,6 +90,8 @@ class AppContainer:
         ws_manager: Any,
         fr5_model: FR5Model | None = None,
         local_bridge: LocalBridge | None = None,
+        action_manager: Any = None,
+        action_runner: Any = None,
     ):
         self.config = config
         self.service = service
@@ -93,6 +100,8 @@ class AppContainer:
         self.ws_manager = ws_manager
         self.fr5_model = fr5_model
         self.local_bridge = local_bridge
+        self.action_manager = action_manager
+        self.action_runner = action_runner
         self.authorizer = CommandAuthorizer()
         self.started_monotonic = time.monotonic()
 

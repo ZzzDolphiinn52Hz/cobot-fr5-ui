@@ -170,6 +170,9 @@ class FairinoSDKDriver(RobotInterface):
             raw = getattr(packet, attr, None)
             if raw is not None:
                 values[dst] = int(raw)
+        ft = self._optional_six(packet, 'ft_sensor_data')
+        if ft is not None:
+            values['ft_sensor_data'] = ft
         return values
 
     def _cnde_healthy(self, packet):
@@ -646,10 +649,51 @@ class FairinoSDKDriver(RobotInterface):
         self._blocked()
 
     def open_gripper(self):
-        self._blocked()
+        if not self.physical_service_controls_enabled:
+            self._blocked()
+        return self.move_gripper(0.0)
 
     def close_gripper(self):
-        self._blocked()
+        if not self.physical_service_controls_enabled:
+            self._blocked()
+        return self.move_gripper(100.0)
+
+    def activate_gripper(self, index: int = 2, action: int = 1) -> int:
+        if not self.physical_service_controls_enabled:
+            self._blocked()
+        if self.robot is None:
+            raise RuntimeError('Fairino controller is disconnected')
+        inner_proxy = getattr(self.robot, 'robot', None)
+        if inner_proxy is not None:
+            return int(self._new_bounded_proxy().ActGripper(int(index), int(action)))
+        return int(self.robot.ActGripper(int(index), int(action)))
+
+    def move_gripper(self, pos_pct: float, speed_pct: float = 50.0, force_pct: float = 50.0, index: int = 2) -> int:
+        if not self.physical_service_controls_enabled:
+            self._blocked()
+        if self.robot is None:
+            raise RuntimeError('Fairino controller is disconnected')
+        pos = max(0, min(100, int(round(float(pos_pct)))))
+        vel = max(1, min(100, int(round(float(speed_pct)))))
+        force = max(1, min(100, int(round(float(force_pct)))))
+        safety_fn = getattr(self.robot, 'GetSafetyCode', None)
+        if callable(safety_fn):
+            sc = int(safety_fn())
+            if sc != 0:
+                return sc
+        inner_proxy = getattr(self.robot, 'robot', None)
+        if inner_proxy is not None:
+            proxy = self._new_bounded_proxy()
+            # Direct Robot.py:7974 MoveGripper RPC signature (0=Open, 100=Close on ELGPS40-100),
+            # followed by ActGripper(index, 1) to trigger immediate execution.
+            rc = int(proxy.MoveGripper(int(index), pos, vel, force, 10000, 1, 0, 0.0, 0, 0))
+            if rc != 0:
+                return rc
+            return int(proxy.ActGripper(int(index), 1))
+        rc = int(self.robot.MoveGripper(int(index), pos, vel, force, 10000, 1, 0, 0.0, 0, 0))
+        if rc != 0:
+            return rc
+        return int(self.robot.ActGripper(int(index), 1))
 
     def stop(self):
         return self.stop_out_of_band()
@@ -722,3 +766,14 @@ class FairinoSDKDriver(RobotInterface):
         if inner_proxy is not None:
             return int(self._new_bounded_proxy().ResetAllError())
         return int(self.robot.ResetAllError())
+
+    def set_drag_teach(self, enabled: bool) -> int:
+        if not self.physical_service_controls_enabled:
+            self._blocked()
+        if self.robot is None:
+            raise RuntimeError('Fairino controller is disconnected')
+        state = 1 if bool(enabled) else 0
+        inner_proxy = getattr(self.robot, 'robot', None)
+        if inner_proxy is not None:
+            return int(self._new_bounded_proxy().DragTeachSwitch(state))
+        return int(self.robot.DragTeachSwitch(state))

@@ -6,7 +6,7 @@ import { useTelemetryConnection } from './hooks/useTelemetryConnection';
 import { Dashboard } from './pages/Dashboard';
 import { MotionControl } from './pages/MotionControl';
 import { TeachPoints } from './pages/TeachPoints';
-import { Gripper } from './pages/Gripper';
+import { TeachAction } from './pages/TeachAction';
 import { AIMCP } from './pages/AIMCP';
 import { Settings } from './pages/Settings';
 
@@ -21,9 +21,9 @@ const queryClient = new QueryClient({
 
 const ROUTE_TITLES: Record<string, string> = {
   '/': 'Dashboard',
-  '/motion': 'Motion',
+  '/motion': 'Motion Control',
   '/positions': 'Teach Points',
-  '/gripper': 'Gripper',
+  '/teach-action': 'Teach Action',
   '/ai-mcp': 'AI / MCP',
   '/settings': 'Settings',
 };
@@ -39,7 +39,8 @@ const AppRoutes: React.FC = () => {
         <Route path="/" element={<Dashboard telemetry={telemetry} />} />
         <Route path="/motion" element={<MotionControl />} />
         <Route path="/positions" element={<TeachPoints />} />
-        <Route path="/gripper" element={<Gripper />} />
+        <Route path="/teach-action" element={<TeachAction />} />
+        <Route path="/gripper" element={<Navigate to="/motion" replace />} />
         <Route path="/ai-mcp" element={<AIMCP />} />
         <Route path="/settings" element={<Settings />} />
         <Route path="*" element={<Navigate to="/" replace />} />

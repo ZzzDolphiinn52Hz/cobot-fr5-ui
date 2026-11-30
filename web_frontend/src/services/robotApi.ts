@@ -1,4 +1,9 @@
 import type {
+  ActionDeleteResponse,
+  ActionDetailResponse,
+  ActionListResponse,
+  ActionRunnerResponse,
+  ActionStep,
   ConnectionActionResponse,
   DiagnosticsResponse,
   FlangeResponse,
@@ -74,6 +79,34 @@ export const robotApi = {
     }),
   verifyStationary: () =>
     requestJson<MotionStationaryVerifyResponse>('/api/v1/motion/verify-stationary', {
+      method: 'POST',
+    }),
+  listActions: (driver?: 'mock' | 'fairino') => {
+    const query = driver ? `?driver=${encodeURIComponent(driver)}` : '';
+    return requestJson<ActionListResponse>(`/api/v1/actions${query}`);
+  },
+  saveAction: (name: string, steps: ActionStep[], overwrite = true) =>
+    requestJson<ActionDetailResponse>('/api/v1/actions', {
+      method: 'POST',
+      body: JSON.stringify({ name, steps, overwrite }),
+    }),
+  deleteAction: (name: string) =>
+    requestJson<ActionDeleteResponse>(`/api/v1/actions/${encodeURIComponent(name)}`, {
+      method: 'DELETE',
+    }),
+  setDragTeach: (enabled: boolean) =>
+    requestJson<ActionRunnerResponse>('/api/v1/actions/drag-teach', {
+      method: 'POST',
+      body: JSON.stringify({ enabled }),
+    }),
+  getActionRunnerStatus: () => requestJson<ActionRunnerResponse>('/api/v1/actions/runner/status'),
+  runAction: (name: string, steps: ActionStep[], loopCount = 1) =>
+    requestJson<ActionRunnerResponse>('/api/v1/actions/runner/run', {
+      method: 'POST',
+      body: JSON.stringify({ name, steps, loop_count: loopCount }),
+    }),
+  stopAction: () =>
+    requestJson<ActionRunnerResponse>('/api/v1/actions/runner/stop', {
       method: 'POST',
     }),
 };

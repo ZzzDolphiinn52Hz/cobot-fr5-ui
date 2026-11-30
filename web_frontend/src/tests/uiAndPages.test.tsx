@@ -230,6 +230,8 @@ describe('Industrial HMI Components & Safety-Locked Pages', () => {
     const { rerender } = render(<TeachPoints />);
     await waitFor(() => expect(screen.getAllByText('mock_home').length).toBeGreaterThanOrEqual(1));
     expect(screen.getByRole('button', { name: /Move to Position/i })).toBeEnabled();
+    const scene = screen.getByTestId('mock-robot-scene');
+    expect(JSON.parse(scene.getAttribute('data-ghost') || 'null')).toEqual([-131, -90, -116, -56, 92, -43]);
 
     act(() => {
       useRobotStore.setState({
