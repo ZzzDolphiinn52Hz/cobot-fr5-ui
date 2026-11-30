@@ -1,6 +1,13 @@
-import { act, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+vi.mock('../digital_twin/RobotScene', () => ({
+  RobotScene: ({ ghostJointsDeg }: { ghostJointsDeg?: number[] | null }) => (
+    <div data-testid="mock-robot-scene" data-ghost={JSON.stringify(ghostJointsDeg ?? null)} />
+  ),
+}));
+
 import { MotionControl } from '../pages/MotionControl';
 import { TeachPoints } from '../pages/TeachPoints';
 import { Gripper } from '../pages/Gripper';
@@ -114,6 +121,8 @@ describe('Industrial HMI Components & Safety-Locked Pages', () => {
     const { rerender } = render(<MotionControl />);
     expect(screen.getAllByText(/FAIRINO — READ ONLY/i).length).toBeGreaterThanOrEqual(1);
     expect(screen.getByRole('button', { name: /Request Supervised MoveJ/i })).toBeDisabled();
+    expect(screen.getByText(/Physical MoveJ is disabled in the local configuration/i)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('tab', { name: /Jog joint/i }));
     expect(screen.getByRole('button', { name: /Jog J1 plus/i })).toBeDisabled();
     expect(screen.getByRole('button', { name: /Software Stop \(Locked\)/i })).toBeDisabled();
     expect(screen.getByRole('button', { name: /Enable Servo/i })).toBeDisabled();
@@ -127,10 +136,18 @@ describe('Industrial HMI Components & Safety-Locked Pages', () => {
     }
   });
 
-  it('enables Mock MoveJ and Mock Joint Jog while locking Enable Servo and MoveL', () => {
+  it('enables Mock MoveJ sliders, updates 3D ghost target, and locks Enable Servo and MoveL', () => {
     render(<MotionControl />);
     expect(screen.getByText(/Mock Simulation Enabled/i)).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /Request Mock MoveJ/i })).toBeEnabled();
+
+    const j1Slider = screen.getByRole('slider', { name: /Slider J1/i });
+    fireEvent.change(j1Slider, { target: { value: '25' } });
+    expect(screen.getByRole('spinbutton', { name: /Target J1/i })).toHaveValue(25);
+    const scene = screen.getByTestId('mock-robot-scene');
+    expect(JSON.parse(scene.getAttribute('data-ghost') || 'null')?.[0]).toBe(25);
+
+    fireEvent.click(screen.getByRole('tab', { name: /Jog joint/i }));
     expect(screen.getByRole('button', { name: /Jog J1 plus/i })).toBeEnabled();
     expect(screen.getByRole('button', { name: /Mock Stop/i })).toBeEnabled();
     expect(screen.getByRole('button', { name: /Enable Servo/i })).toBeDisabled();

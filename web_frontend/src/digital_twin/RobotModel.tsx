@@ -32,11 +32,13 @@ export function RobotModel({
   boundsRef,
   onLoaded,
   onLoadError,
+  ghostJointsDeg = null,
 }: {
   description: RobotDescriptionResponse;
   boundsRef: React.MutableRefObject<THREE.Box3 | null>;
   onLoaded: () => void;
   onLoadError: (msg: string) => void;
+  ghostJointsDeg?: number[] | null;
 }) {
   const showBaseAxes = useUiStore((s) => s.showBaseAxes);
   const showFlangeAxes = useUiStore((s) => s.showFlangeAxes);
@@ -46,8 +48,12 @@ export function RobotModel({
 
   const rootGroupRef = useRef<THREE.Group | null>(null);
   const linkGroupRefs = useRef<Record<string, THREE.Group | null>>({});
+  const ghostLinkGroupRefs = useRef<Record<string, THREE.Group | null>>({});
   const flangeRef = useRef<THREE.Group | null>(null);
   const tcpRef = useRef<THREE.Group | null>(null);
+
+  const ghostJointsRef = useRef<number[] | null>(ghostJointsDeg);
+  ghostJointsRef.current = ghostJointsDeg;
 
   const interpolatorRef = useRef(new JointInterpolator());
   const lastSampleKeyRef = useRef<string | null>(null);
@@ -60,6 +66,16 @@ export function RobotModel({
     let cancelled = false;
     const loader = new STLLoader();
     const created: LoadedMesh[] = [];
+    const ghostMaterial = new THREE.MeshStandardMaterial({
+      color: '#0EA5E9',
+      emissive: '#0284C7',
+      emissiveIntensity: 0.18,
+      roughness: 0.35,
+      metalness: 0.1,
+      transparent: true,
+      opacity: 0.34,
+      depthWrite: false,
+    });
 
     Promise.all(
       description.links.map(
@@ -88,6 +104,7 @@ export function RobotModel({
             m.geometry.dispose();
             m.material.dispose();
           });
+          ghostMaterial.dispose();
           return;
         }
         loadedMeshesRef.current = items;
@@ -100,6 +117,15 @@ export function RobotModel({
             mesh.castShadow = false;
             mesh.receiveShadow = false;
             g.add(mesh);
+          }
+          const gg = ghostLinkGroupRefs.current[m.linkName];
+          if (gg) {
+            gg.clear();
+            const ghostMesh = new THREE.Mesh(m.geometry, ghostMaterial);
+            ghostMesh.castShadow = false;
+            ghostMesh.receiveShadow = false;
+            ghostMesh.renderOrder = 2;
+            gg.add(ghostMesh);
           }
         });
         onLoaded();
@@ -116,6 +142,7 @@ export function RobotModel({
         m.geometry.dispose();
         m.material.dispose();
       });
+      ghostMaterial.dispose();
       loadedMeshesRef.current = [];
     };
   }, [description, onLoadError, onLoaded]);
@@ -148,6 +175,10 @@ export function RobotModel({
           if (g) g.visible = false;
         }
       }
+      for (const name of Object.keys(ghostLinkGroupRefs.current)) {
+        const gg = ghostLinkGroupRefs.current[name];
+        if (gg) gg.visible = false;
+      }
       if (flangeRef.current) flangeRef.current.visible = false;
       if (tcpRef.current) tcpRef.current.visible = false;
       return;
@@ -169,6 +200,31 @@ export function RobotModel({
       grp.matrixAutoUpdate = false;
       grp.matrix.copy(computeVisualMatrix(linkMats[asset.link_name], asset));
       grp.matrixWorldNeedsUpdate = true;
+    }
+
+    // Translucent next-pose preview (ghost) when target joints differ from live pose.
+    const ghostQ = ghostJointsRef.current;
+    const showGhost =
+      Array.isArray(ghostQ) &&
+      ghostQ.length === 6 &&
+      ghostQ.every(Number.isFinite) &&
+      ghostQ.some((val, i) => Math.abs(val - qVis[i]) > 0.05);
+
+    if (showGhost && ghostQ) {
+      const ghostMats = computeLinkTransforms(description, ghostQ);
+      for (const asset of description.links) {
+        const grp = ghostLinkGroupRefs.current[asset.link_name];
+        if (!grp) continue;
+        grp.visible = true;
+        grp.matrixAutoUpdate = false;
+        grp.matrix.copy(computeVisualMatrix(ghostMats[asset.link_name], asset));
+        grp.matrixWorldNeedsUpdate = true;
+      }
+    } else {
+      for (const asset of description.links) {
+        const grp = ghostLinkGroupRefs.current[asset.link_name];
+        if (grp) grp.visible = false;
+      }
     }
 
     if (flangeRef.current) {
@@ -228,6 +284,18 @@ export function RobotModel({
             key={linkName}
             ref={(el) => {
               linkGroupRefs.current[linkName] = el;
+            }}
+            visible={false}
+          />
+        ))}
+      </group>
+
+      <group>
+        {Object.keys(visualAssetsByLink).map((linkName) => (
+          <group
+            key={`ghost-${linkName}`}
+            ref={(el) => {
+              ghostLinkGroupRefs.current[linkName] = el;
             }}
             visible={false}
           />

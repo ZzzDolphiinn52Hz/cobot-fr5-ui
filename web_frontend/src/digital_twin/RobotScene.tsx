@@ -80,12 +80,14 @@ function ToolbarBtn({
 
 export function RobotScene({
   onConnect,
-  connectBusy,
+  connectBusy = false,
   minHeightClass = 'h-[430px]',
+  ghostJointsDeg = null,
 }: {
-  onConnect: () => void;
-  connectBusy: boolean;
+  onConnect?: () => void;
+  connectBusy?: boolean;
   minHeightClass?: string;
+  ghostJointsDeg?: number[] | null;
 }) {
   const description = useRobotStore((s) => s.description);
   const connected = useRobotStore((s) => s.status.connected);
@@ -248,9 +250,23 @@ export function RobotScene({
 
       {/* Status Banner */}
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#E2E8F0] bg-[#F8FAFC] px-3 py-1.5 text-[11px] text-[#64748B]">
-        <span>
-          {driver === 'mock' ? 'MOCK' : 'SDK'} • {smoothMotion ? 'Visual interp ON' : 'Raw samples'} •{' '}
-          {tcpAvailable ? 'TCP marker: pos only (Euler unverified)' : 'Flange FK frame only'}
+        <span className="flex flex-wrap items-center gap-2">
+          <span>
+            {driver === 'mock' ? 'MOCK' : 'SDK'} • {smoothMotion ? 'Visual interp ON' : 'Raw samples'} •{' '}
+            {tcpAvailable ? 'TCP marker: pos only (Euler unverified)' : 'Flange FK frame only'}
+          </span>
+          {ghostJointsDeg && (
+            <span className="inline-flex items-center gap-2 rounded-full border border-sky-200 bg-sky-50 px-2 py-0.5 font-medium text-[#087FC1]">
+              <span className="inline-flex items-center gap-1">
+                <span className="h-2 w-2 rounded-full bg-[#172B43]" />
+                Current
+              </span>
+              <span className="inline-flex items-center gap-1">
+                <span className="h-2 w-2 rounded-full bg-[#0EA5E9]/50 ring-1 ring-[#0EA5E9]" />
+                Next target
+              </span>
+            </span>
+          )}
         </span>
         <span>Axes: X=Red, Y=Green, Z=Blue • Visual only</span>
       </div>
@@ -283,6 +299,7 @@ export function RobotScene({
                   boundsRef={boundsRef}
                   onLoaded={onLoaded}
                   onLoadError={onLoadError}
+                  ghostJointsDeg={ghostJointsDeg}
                 />
               )}
               <CameraControls boundsRef={boundsRef} autoFitSignal={poseVisible} />
@@ -321,7 +338,7 @@ export function RobotScene({
                           ? 'Streaming official FR5 STL meshes from backend asset mount…'
                           : `Waiting for fresh joint frame (WebSocket: ${wsState}).`}
               </p>
-              {backendReachable && !connected && !loadError && (
+              {backendReachable && !connected && !loadError && onConnect && (
                 <button
                   type="button"
                   disabled={connectBusy}

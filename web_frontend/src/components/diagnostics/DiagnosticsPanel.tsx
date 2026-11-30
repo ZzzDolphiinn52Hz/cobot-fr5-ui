@@ -4,7 +4,7 @@ import { useConnectionStore } from '../../stores/connectionStore';
 import { useRobotStore } from '../../stores/robotStore';
 
 export const DiagnosticsPanel: React.FC = () => {
-  const [expanded, setExpanded] = useState(true);
+  const [expanded, setExpanded] = useState(false);
   const status = useRobotStore((s) => s.status);
   const appEvents = useRobotStore((s) => s.appEvents);
   const lastApiError = useConnectionStore((s) => s.lastApiError);

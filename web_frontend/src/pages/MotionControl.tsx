@@ -1,11 +1,15 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
+  Check,
   CheckCircle2,
+  ChevronDown,
+  ChevronRight,
   Home,
   Lock,
   OctagonX,
   Play,
   Power,
+  RotateCcw,
   ShieldAlert,
   ShieldCheck,
   XCircle,
@@ -15,36 +19,70 @@ import { robotApi } from '../services/robotApi';
 import { useConnectionStore } from '../stores/connectionStore';
 import { useRobotStore } from '../stores/robotStore';
 import type { MotionCommandRecord, MotionStatusResponse, StationaryVerificationReport } from '../types/robot';
-import { JointTelemetry } from '../components/telemetry/JointTelemetry';
+import { RobotScene } from '../digital_twin/RobotScene';
 import { TcpPosePanel } from '../components/telemetry/TcpPosePanel';
+import { Card, Pill, Segmented } from '../components/ui/Card';
+import type { PillTone } from '../components/ui/Card';
 
 const LOCK_TOOLTIP =
   'Physical motion requires config opt-in (read_only: false & physical_movej_enabled/physical_jog_enabled: true) plus Stationary Verification.';
 const SUBSYSTEM_LOCK_TOOLTIP =
   'Enable Servo, MoveL, Cartesian Jog, and Error Reset remain locked in Phase 3.3 until Euler parity and pendant checks are signed off.';
 
-function stateBadgeClass(state: string): string {
+const DEFAULT_JOINT_LIMITS: [number, number][] = [
+  [-175, 175],
+  [-265, 85],
+  [-162, 162],
+  [-265, 85],
+  [-175, 175],
+  [-175, 175],
+];
+
+type ControlTab = 'movej' | 'jog';
+type DetailsTab = 'limits' | 'tcp' | 'history';
+
+function stateTone(state: string): PillTone {
   switch (state) {
     case 'completed':
-      return 'border-emerald-200 bg-emerald-50 text-[#16A34A]';
+      return 'ok';
     case 'executing':
     case 'approved':
-      return 'border-sky-200 bg-sky-50 text-[#087FC1]';
+      return 'info';
     case 'pending':
     case 'stop_requested':
-      return 'border-amber-200 bg-amber-50 text-[#D97706]';
+      return 'warn';
     case 'failed':
     case 'execution_unknown':
     case 'rejected':
-      return 'border-red-200 bg-red-50 text-[#DC2626]';
+      return 'err';
     default:
-      return 'border-[#E2E8F0] bg-[#F8FAFC] text-[#64748B]';
+      return 'muted';
   }
 }
+
+function describeCommand(c: MotionCommandRecord): string {
+  const t = c.target;
+  if (c.command_type === 'jog') {
+    const sign = (t.jog_direction ?? 1) > 0 ? '+' : '−';
+    return `Jog J${t.jog_axis ?? '?'} ${sign}${t.jog_step ?? '?'}°`;
+  }
+  if (c.command_type === 'move_j') {
+    const label = t.source_position_name ? `Teach Point “${t.source_position_name}”` : 'MoveJ';
+    return t.joints_deg ? `${label} → [${t.joints_deg.map((v) => v.toFixed(1)).join(', ')}]` : label;
+  }
+  if (c.command_type === 'move_home') return 'Move to Mock Home pose';
+  return c.command_type;
+}
+
+const inputBase =
+  'w-full rounded-md border border-[#E2E8F0] bg-white px-2 py-1 text-right font-mono text-xs font-semibold text-[#172B43] focus:border-[#087FC1] focus:outline-none disabled:bg-[#F8FAFC] disabled:text-[#94A3B8]';
+const ghostBtn =
+  'inline-flex h-8 items-center gap-1.5 rounded-lg border border-[#E2E8F0] bg-white px-3 text-xs font-semibold text-[#172B43] hover:bg-[#F8FAFC] disabled:cursor-not-allowed disabled:text-[#94A3B8]';
 
 export const MotionControl: React.FC = () => {
   const status = useRobotStore((s) => s.status);
   const systemInfo = useRobotStore((s) => s.systemInfo);
+  const description = useRobotStore((s) => s.description);
   const addAppEvent = useRobotStore((s) => s.addAppEvent);
   const backendReachable = useConnectionStore((s) => s.backendReachable);
 
@@ -55,8 +93,13 @@ export const MotionControl: React.FC = () => {
   const [targetJoints, setTargetJoints] = useState<string[]>(['0', '-30', '60', '0', '45', '0']);
   const [speedPct, setSpeedPct] = useState<string>('10');
   const [jogStepDeg, setJogStepDeg] = useState<number>(1.0);
+  const [jogHoverPreview, setJogHoverPreview] = useState<{ axis: number; dir: -1 | 1 } | null>(null);
   const [busy, setBusy] = useState(false);
   const [feedback, setFeedback] = useState<{ tone: 'ok' | 'err'; msg: string } | null>(null);
+  const [controlTab, setControlTab] = useState<ControlTab>('movej');
+  const [detailsTab, setDetailsTab] = useState<DetailsTab | null>(null);
+  const [showInterlocks, setShowInterlocks] = useState(false);
+  const [showPreflightDetails, setShowPreflightDetails] = useState(false);
 
   const loadMotionStatus = useCallback(async () => {
     if (!backendReachable) return;
@@ -97,12 +140,65 @@ export const MotionControl: React.FC = () => {
   const lastCmd: MotionCommandRecord | null = motionState?.last_command ?? null;
   const displayCmd = activeCmd ?? lastCmd;
 
-  const approveLocked =
-    displayCmd?.command_type === 'jog' ? jogLocked : movejLocked;
+  const approveLocked = displayCmd?.command_type === 'jog' ? jogLocked : movejLocked;
+
+  const jointLimits = useMemo<[number, number][]>(() => {
+    return DEFAULT_JOINT_LIMITS.map((fallback, idx) => {
+      const ctrlLim = caps?.controller_soft_limits_deg?.[idx];
+      if (ctrlLim && ctrlLim.length === 2) return [ctrlLim[0], ctrlLim[1]];
+      const urdfLim = caps?.urdf_soft_limits_deg?.[idx];
+      if (urdfLim && urdfLim.length === 2) return [urdfLim[0], urdfLim[1]];
+      const descJoint = description?.joints?.[idx];
+      if (descJoint?.limit_lower_deg != null && descJoint?.limit_upper_deg != null) {
+        return [descJoint.limit_lower_deg, descJoint.limit_upper_deg];
+      }
+      return fallback;
+    });
+  }, [caps?.controller_soft_limits_deg, caps?.urdf_soft_limits_deg, description?.joints]);
+
+  // Compute translucent ghost target joints for the live 3D preview.
+  const previewJointsDeg = useMemo<number[] | null>(() => {
+    if (activeCmd?.target.joints_deg && activeCmd.target.joints_deg.length === 6) {
+      return activeCmd.target.joints_deg;
+    }
+    if (controlTab === 'movej') {
+      const parsed = targetJoints.map((v) => Number(v));
+      return parsed.length === 6 && parsed.every(Number.isFinite) ? parsed : null;
+    }
+    if (controlTab === 'jog' && jogHoverPreview && status.connected && status.joints_deg?.length === 6) {
+      const next = [...status.joints_deg];
+      const step = Math.min(maxJogStepDeg, jogStepDeg);
+      next[jogHoverPreview.axis - 1] += jogHoverPreview.dir * step;
+      return next;
+    }
+    return null;
+  }, [activeCmd, controlTab, jogHoverPreview, jogStepDeg, maxJogStepDeg, status.connected, status.joints_deg, targetJoints]);
+
+  const blockReason = (kind: 'movej' | 'jog'): string | null => {
+    if (!status.connected) return 'Connect to the robot first.';
+    if (activeCmd) return 'Another command is in progress.';
+    if (!isMock) {
+      const unlocked = kind === 'movej' ? physicalMovejUnlocked : physicalJogUnlocked;
+      if (!unlocked) return `Physical ${kind === 'movej' ? 'MoveJ' : 'Jog'} is disabled in the local configuration.`;
+      if (requireStat && !stationaryVerified) return 'Run the pre-flight check first.';
+    }
+    return null;
+  };
+  const movejBlock = blockReason('movej');
+  const jogBlock = blockReason('jog');
+
+  const needsPreflight = !isMock && requireStat;
+  const currentStep = !status.connected ? 0 : needsPreflight && !stationaryVerified ? 1 : activeCmd ? 3 : 2;
+  const steps = [
+    { label: 'Connect', hint: status.connected ? 'Connected' : 'Use Connect in the header' },
+    { label: 'Pre-flight', hint: !needsPreflight ? 'Not needed in simulation' : stationaryVerified ? 'Verified' : 'Run the check' },
+    { label: 'Set target', hint: 'Drag sliders & preview 3D' },
+    { label: 'Approve & run', hint: 'Review, then approve' },
+  ];
 
   const handleLoadCurrent = () => {
     if (status.joints_deg && status.joints_deg.length === 6) {
-      setTargetJoints(status.joints_deg.map((v) => v.toFixed(2)));
+      setTargetJoints(status.joints_deg.map((v) => v.toFixed(1)));
     }
   };
 
@@ -111,9 +207,12 @@ export const MotionControl: React.FC = () => {
   };
 
   const handleNudgeTarget = (jointIdx: number, deltaDeg: number) => {
-    const base = status.joints_deg?.[jointIdx] ?? (Number(targetJoints[jointIdx]) || 0);
+    const [minLim, maxLim] = jointLimits[jointIdx];
+    const current = Number(targetJoints[jointIdx]);
+    const base = Number.isFinite(current) ? current : (status.joints_deg?.[jointIdx] ?? 0);
+    const clamped = Math.min(maxLim, Math.max(minLim, base + deltaDeg));
     const next = [...targetJoints];
-    next[jointIdx] = (base + deltaDeg).toFixed(2);
+    next[jointIdx] = clamped.toFixed(1);
     setTargetJoints(next);
   };
 
@@ -139,8 +238,8 @@ export const MotionControl: React.FC = () => {
       setFeedback({
         tone: res.report.verified ? 'ok' : 'err',
         msg: res.report.verified
-          ? `Stationary verification PASSED (${res.report.stop_note})`
-          : `Stationary verification INCOMPLETE (${res.report.stop_note})`,
+          ? `Pre-flight check passed (${res.report.stop_note})`
+          : `Pre-flight check incomplete (${res.report.stop_note})`,
       });
       addAppEvent(`Stationary probe: verified=${String(res.report.verified)}`, 'WEB');
     });
@@ -148,7 +247,7 @@ export const MotionControl: React.FC = () => {
 
   const handleRequestMoveJ = (e: React.FormEvent) => {
     e.preventDefault();
-    if (movejLocked) return;
+    if (movejBlock) return;
     const parsedJoints = targetJoints.map((v) => Number(v));
     const spd = Number(speedPct);
     void runMutation(async () => {
@@ -160,14 +259,14 @@ export const MotionControl: React.FC = () => {
       });
       setFeedback({
         tone: 'ok',
-        msg: `${isMock ? 'Mock' : 'Supervised'} MoveJ request ${res.command.command_id} queued (pending approval).`,
+        msg: `${isMock ? 'Mock' : 'Supervised'} MoveJ ${res.command.command_id.slice(0, 8)} queued. Review and approve it below.`,
       });
       addAppEvent(`Queued MoveJ ${res.command.command_id}.`, 'WEB');
     });
   };
 
   const handleRequestJog = (axis: number, direction: -1 | 1) => {
-    if (jogLocked) return;
+    if (jogBlock) return;
     const spd = Math.min(maxSpeedPct, Math.max(1, Number(speedPct) || 5));
     const step = Math.min(maxJogStepDeg, jogStepDeg);
     void runMutation(async () => {
@@ -184,7 +283,7 @@ export const MotionControl: React.FC = () => {
       });
       setFeedback({
         tone: 'ok',
-        msg: `Joint Jog J${axis} ${direction > 0 ? '+' : '-'}${step}° (${res.command.command_id}) queued (pending approval).`,
+        msg: `Jog J${axis} ${direction > 0 ? '+' : '−'}${step}° queued (${res.command.command_id.slice(0, 8)}). Review and approve it below.`,
       });
       addAppEvent(`Queued Joint Jog J${axis} ${direction > 0 ? '+' : '-'}${step}°.`, 'WEB');
     });
@@ -199,7 +298,7 @@ export const MotionControl: React.FC = () => {
         command_source: 'web_ui',
         requested_speed_pct: spd,
       });
-      setFeedback({ tone: 'ok', msg: `Mock Home request ${res.command.command_id} queued (pending approval).` });
+      setFeedback({ tone: 'ok', msg: `Mock Home ${res.command.command_id.slice(0, 8)} queued. Review and approve it below.` });
     });
   };
 
@@ -207,7 +306,7 @@ export const MotionControl: React.FC = () => {
     if (approveLocked) return;
     void runMutation(async () => {
       const res = await robotApi.approveMotionRequest(id);
-      setFeedback({ tone: 'ok', msg: `Command ${id} -> ${res.command.lifecycle_state}.` });
+      setFeedback({ tone: 'ok', msg: `Command ${id.slice(0, 8)} → ${res.command.lifecycle_state}.` });
       addAppEvent(`Approved motion ${id}.`, 'WEB');
     });
   };
@@ -216,7 +315,7 @@ export const MotionControl: React.FC = () => {
     if (stopLocked) return;
     void runMutation(async () => {
       const res = await robotApi.rejectMotionRequest(id, 'Rejected from Web UI');
-      setFeedback({ tone: 'ok', msg: `Command ${id} rejected (${res.command.lifecycle_state}).` });
+      setFeedback({ tone: 'ok', msg: `Command ${id.slice(0, 8)} rejected (${res.command.lifecycle_state}).` });
     });
   };
 
@@ -224,7 +323,7 @@ export const MotionControl: React.FC = () => {
     if (stopLocked) return;
     void runMutation(async () => {
       const res = await robotApi.cancelMotionRequest(id, 'Cancelled from Web UI');
-      setFeedback({ tone: 'ok', msg: `Command ${id} cancelled (${res.command.lifecycle_state}).` });
+      setFeedback({ tone: 'ok', msg: `Command ${id.slice(0, 8)} cancelled (${res.command.lifecycle_state}).` });
     });
   };
 
@@ -237,381 +336,141 @@ export const MotionControl: React.FC = () => {
     });
   };
 
+  const mainErr = status.main_error_code ?? 0;
+  const subErr = status.sub_error_code ?? 0;
+  const hasFault = mainErr !== 0 || subErr !== 0 || Boolean(status.emergency_stop) || Boolean(status.collision_detected);
+
   return (
     <div className="space-y-4">
-      {/* Phase 3.3 Safety Banner */}
+      {/* 1. Mode banner */}
       {isMock ? (
-        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-sky-200 bg-sky-50 p-4 text-[#172B43] shadow-xs">
-          <div className="flex items-start gap-3">
-            <ShieldAlert className="mt-0.5 h-5 w-5 shrink-0 text-[#087FC1]" />
-            <div>
-              <h2 className="text-sm font-bold">Phase 3.3 Motion Control — Mock Simulation Enabled</h2>
-              <p className="mt-1 text-xs text-[#475569]">
-                Mock simulation supports MoveJ, Joint Jog, and Teach Point replay (no physical movement or collision detection).
-              </p>
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-sky-200 bg-sky-50 px-4 py-3 text-[#172B43]">
+          <div className="flex items-center gap-3">
+            <ShieldCheck className="h-5 w-5 shrink-0 text-[#087FC1]" />
+            <div className="min-w-0">
+              <h2 className="text-sm font-bold">Mock Simulation Enabled</h2>
+              <p className="text-xs text-[#475569]">Drag any joint slider to preview the translucent target pose in 3D, then request &amp; approve.</p>
             </div>
           </div>
-          <span className="rounded-md border border-sky-200 bg-white px-2.5 py-1 font-mono text-xs font-semibold text-[#087FC1]">
-            mock_execution_allowed: true
-          </span>
+          <Pill tone="info">Safe simulation</Pill>
         </div>
       ) : anyPhysicalUnlocked ? (
-        <div className="flex flex-wrap items-start justify-between gap-3 rounded-xl border border-red-300 bg-red-50 p-4 text-[#991B1B] shadow-xs">
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-red-300 bg-red-50 px-4 py-3 text-[#991B1B]">
           <div className="flex items-start gap-3">
             <ShieldAlert className="mt-0.5 h-5 w-5 shrink-0 text-[#DC2626]" />
             <div>
-              <h2 className="text-sm font-bold">FAIRINO — SUPERVISED MOTION UNLOCKED (CAPPED PHASE 3.3)</h2>
-              <p className="mt-1 text-xs leading-relaxed">
-                MoveJ cap &le; {maxStepDeg}&deg;, Jog step &le; {maxJogStepDeg}&deg;, Speed &le; {maxSpeedPct}%, Servo enabled required. MoveL, Cartesian Jog &amp; Gripper remain locked. Keep E-Stop in hand.
+              <h2 className="text-sm font-bold">FAIRINO — SUPERVISED MOTION UNLOCKED</h2>
+              <p className="text-xs leading-relaxed">
+                Real robot. MoveJ ≤ {maxStepDeg}°, Jog ≤ {maxJogStepDeg}°, speed ≤ {maxSpeedPct}%. Keep the physical E-Stop within reach.
               </p>
             </div>
           </div>
-          <span className="inline-flex items-center gap-1 rounded-md border border-red-300 bg-white px-2.5 py-1 font-mono text-xs font-semibold text-[#DC2626]">
-            {stationaryVerified ? 'STATIONARY VERIFIED' : 'VERIFY STATIONARY FIRST'}
-          </span>
+          <Pill tone={stationaryVerified ? 'ok' : 'err'}>{stationaryVerified ? 'Pre-flight verified' : 'Pre-flight required'}</Pill>
         </div>
       ) : (
-        <div className="flex flex-wrap items-start justify-between gap-3 rounded-xl border border-amber-300 bg-amber-50 p-4 text-[#92400E] shadow-xs">
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-[#92400E]">
           <div className="flex items-start gap-3">
-            <ShieldAlert className="mt-0.5 h-5 w-5 shrink-0 text-[#D97706]" />
+            <Lock className="mt-0.5 h-5 w-5 shrink-0 text-[#D97706]" />
             <div>
-              <h2 className="text-sm font-bold text-[#78350F]">FAIRINO — READ ONLY • Physical Motion Locked</h2>
-              <p className="mt-1 text-xs leading-relaxed">{LOCK_TOOLTIP}</p>
-              {caps?.blocked_reasons && caps.blocked_reasons.length > 0 && (
-                <ul className="mt-2 list-disc space-y-0.5 pl-4 text-[11px]">
-                  {caps.blocked_reasons.map((reason, idx) => (
-                    <li key={idx}>{reason}</li>
-                  ))}
-                </ul>
-              )}
+              <h2 className="text-sm font-bold text-[#78350F]">FAIRINO — READ ONLY</h2>
+              <p className="text-xs leading-relaxed">Physical motion is locked. You can still inspect the 3D view and run the pre-flight check.</p>
             </div>
           </div>
-          <span className="inline-flex items-center gap-1 rounded-md border border-amber-300 bg-white px-2.5 py-1 text-xs font-semibold text-[#B45309]">
-            <Lock className="h-3.5 w-3.5" />
-            physical_motion_enabled: false
-          </span>
+          <Pill tone="warn">Motion locked</Pill>
         </div>
       )}
 
-      {/* Phase 3.3 Stationary Verification & Euler Calibration Card */}
-      {!isMock && (
-        <section className="rounded-xl border border-[#E2E8F0] bg-white p-4 shadow-xs">
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <div className="flex items-center gap-2.5">
-              <ShieldCheck className={`h-5 w-5 ${stationaryVerified ? 'text-[#16A34A]' : 'text-[#D97706]'}`} />
-              <div>
-                <h3 className="text-sm font-bold text-[#172B43]">
-                  Stationary Pre-Flight &amp; Euler Calibration Probe (Non-Moving)
-                </h3>
-                <p className="text-xs text-[#64748B]">
-                  Checks CNDE liveliness, soft limits, ForwardKin vs URDF Euler residuals, and TCP 8080 Stop without moving any axis.
-                </p>
-              </div>
-            </div>
-
-            <button
-              type="button"
-              onClick={handleVerifyStationary}
-              disabled={busy || !status.connected}
-              className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-[#087FC1] bg-[#087FC1] px-3.5 text-xs font-semibold text-white hover:bg-[#076EA8] disabled:cursor-not-allowed disabled:border-[#CBD5E1] disabled:bg-[#CBD5E1] disabled:text-[#64748B]"
-            >
-              <ShieldCheck className="h-3.5 w-3.5" />
-              Run Stationary Verification
-            </button>
-          </div>
-
-          {stationaryReport && (
-            <div className="mt-3 grid grid-cols-1 gap-2 rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] p-3 text-xs sm:grid-cols-2 lg:grid-cols-5">
-              <div>
-                <span className="block text-[10px] text-[#64748B]">Stop Channel (TCP 8080)</span>
-                <span className={`font-mono font-bold ${stationaryReport.stop_channel_ok ? 'text-[#16A34A]' : 'text-[#DC2626]'}`}>
-                  {stationaryReport.stop_note}
-                </span>
-              </div>
-              <div>
-                <span className="block text-[10px] text-[#64748B]">CNDE Liveliness</span>
-                <span className="font-mono font-semibold text-[#172B43]">{stationaryReport.cnde_liveliness}</span>
-              </div>
-              <div>
-                <span className="block text-[10px] text-[#64748B]">Euler Check (MoveL Prep)</span>
-                <span className={`font-mono font-semibold ${stationaryReport.euler_check?.verified ? 'text-[#16A34A]' : 'text-[#D97706]'}`}>
-                  {stationaryReport.euler_check?.note ?? 'Unavailable'}
-                </span>
-              </div>
-              <div>
-                <span className="block text-[10px] text-[#64748B]">Controller Soft Limits</span>
-                <span className="font-mono text-[#172B43]">{stationaryReport.limit_note}</span>
-              </div>
-              <div>
-                <span className="block text-[10px] text-[#64748B]">ForwardKin Check</span>
-                <span className="font-mono text-[#172B43]">{stationaryReport.fk_note}</span>
-              </div>
-            </div>
-          )}
-        </section>
-      )}
+      {/* 2. Workflow stepper */}
+      <ol aria-label="Motion workflow" className="grid grid-cols-2 gap-2 rounded-xl border border-[#E2E8F0] bg-white p-3 shadow-xs sm:grid-cols-4">
+        {steps.map((step, idx) => {
+          const done = idx < currentStep;
+          const current = idx === currentStep;
+          return (
+            <li key={step.label} className="flex items-center gap-2.5">
+              <span
+                className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-full border text-xs font-bold ${
+                  done
+                    ? 'border-[#16A34A] bg-[#16A34A] text-white'
+                    : current
+                      ? 'border-[#087FC1] bg-[#087FC1] text-white'
+                      : 'border-[#CBD5E1] bg-white text-[#94A3B8]'
+                }`}
+              >
+                {done ? <Check className="h-3.5 w-3.5" /> : idx + 1}
+              </span>
+              <span className="min-w-0">
+                <span className={`block truncate text-xs font-bold ${current ? 'text-[#087FC1]' : 'text-[#172B43]'}`}>{step.label}</span>
+                <span className="block truncate text-[11px] text-[#64748B]">{step.hint}</span>
+              </span>
+            </li>
+          );
+        })}
+      </ol>
 
       {feedback && (
         <div
+          role="status"
           className={`rounded-lg border px-3 py-2 text-xs font-medium ${
-            feedback.tone === 'ok'
-              ? 'border-emerald-200 bg-emerald-50 text-[#16A34A]'
-              : 'border-red-200 bg-red-50 text-[#DC2626]'
+            feedback.tone === 'ok' ? 'border-emerald-200 bg-emerald-50 text-[#15803D]' : 'border-red-200 bg-red-50 text-[#DC2626]'
           }`}
         >
           {feedback.msg}
         </div>
       )}
 
+      {/* 3. Main 2-column workspace: Live 3D Current + Ghost Preview (left) | Joint Sliders & Safety (right) */}
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
-        {/* Left: MoveJ Form, Supervised Joint Jog, Lifecycle & History */}
-        <div className="space-y-4 lg:col-span-7">
-          <section className="rounded-xl border border-[#E2E8F0] bg-white p-4 shadow-xs">
-            <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-              <div>
-                <h3 className="text-sm font-bold text-[#172B43]">
-                  {isMock
-                    ? 'Mock MoveJ Target & Request'
-                    : movejLocked
-                      ? 'Supervised Physical MoveJ (Locked)'
-                      : `Supervised Physical MoveJ (Step <= ${maxStepDeg}°, Speed <= ${maxSpeedPct}%)`}
-                </h3>
-                <p className="text-xs text-[#64748B]">
-                  {movejLocked
-                    ? 'Target execution blocked until config opt-in & Stationary Verification pass.'
-                    : 'Typing targets does NOT move the robot until operator explicitly submits AND approves.'}
-                </p>
-              </div>
-              {!movejLocked && (
-                <div className="flex gap-1.5">
-                  <button
-                    type="button"
-                    onClick={handleLoadCurrent}
-                    className="rounded border border-[#E2E8F0] bg-[#F8FAFC] px-2.5 py-1 text-xs font-medium text-[#172B43] hover:bg-[#F1F5F9]"
-                  >
-                    Load Current
-                  </button>
-                  {isMock && (
-                    <button
-                      type="button"
-                      onClick={handleLoadDemoPose}
-                      className="rounded border border-[#E2E8F0] bg-[#F8FAFC] px-2.5 py-1 text-xs font-medium text-[#172B43] hover:bg-[#F1F5F9]"
-                    >
-                      Demo Pose
-                    </button>
-                  )}
-                </div>
-              )}
-            </div>
+        {/* Left: Live 3D Digital Twin with Ghost Target + Approval Gate */}
+        <div className="min-w-0 space-y-4 lg:col-span-7">
+          <RobotScene ghostJointsDeg={previewJointsDeg} minHeightClass="h-[460px]" />
 
-            <form onSubmit={handleRequestMoveJ} className="space-y-3">
-              <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
-                {targetJoints.map((val, idx) => (
-                  <div key={idx} className="rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] px-2.5 py-1.5">
-                    <div className="flex items-center justify-between">
-                      <span className="text-[10px] font-semibold text-[#64748B]">J{idx + 1} Target (deg)</span>
-                      {!movejLocked && (
-                        <div className="flex gap-1">
-                          <button
-                            type="button"
-                            onClick={() => handleNudgeTarget(idx, -Math.min(2, maxStepDeg))}
-                            className="rounded bg-white px-1 font-mono text-[10px] text-[#087FC1] hover:bg-sky-50"
-                          >
-                            -{Math.min(2, maxStepDeg)}°
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => handleNudgeTarget(idx, Math.min(2, maxStepDeg))}
-                            className="rounded bg-white px-1 font-mono text-[10px] text-[#087FC1] hover:bg-sky-50"
-                          >
-                            +{Math.min(2, maxStepDeg)}°
-                          </button>
-                        </div>
-                      )}
-                    </div>
-                    <input
-                      type="number"
-                      step="0.1"
-                      value={val}
-                      disabled={movejLocked}
-                      onChange={(e) => {
-                        const next = [...targetJoints];
-                        next[idx] = e.target.value;
-                        setTargetJoints(next);
-                      }}
-                      aria-label={`Target J${idx + 1}`}
-                      className="mt-0.5 w-full bg-transparent font-mono text-xs font-bold text-[#172B43] focus:outline-none disabled:text-[#94A3B8]"
-                    />
-                  </div>
-                ))}
-              </div>
-
-              <div className="flex flex-wrap items-end justify-between gap-3">
-                <label className="block w-44 rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] px-2.5 py-1.5">
-                  <span className="block text-[10px] font-semibold text-[#64748B]">
-                    Speed Override (% &le; {maxSpeedPct}%)
-                  </span>
-                  <input
-                    type="number"
-                    min="1"
-                    max={maxSpeedPct}
-                    step="1"
-                    value={speedPct}
-                    disabled={movejLocked && jogLocked}
-                    onChange={(e) => setSpeedPct(e.target.value)}
-                    aria-label="Speed percentage"
-                    className="mt-0.5 w-full bg-transparent font-mono text-xs font-bold text-[#172B43] focus:outline-none disabled:text-[#94A3B8]"
-                  />
-                </label>
-
-                <div className="flex flex-wrap gap-2">
-                  <button
-                    type="submit"
-                    disabled={movejLocked || busy || !status.connected || Boolean(activeCmd)}
-                    title={movejLocked ? LOCK_TOOLTIP : undefined}
-                    className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-[#087FC1] px-3.5 text-xs font-semibold text-white hover:bg-[#076EA8] disabled:cursor-not-allowed disabled:bg-[#CBD5E1] disabled:text-[#64748B]"
-                  >
-                    <Play className="h-3.5 w-3.5" />
-                    {isMock ? 'Request Mock MoveJ' : 'Request Supervised MoveJ'}
-                  </button>
-
-                  {isMock && (
-                    <button
-                      type="button"
-                      onClick={handleRequestHome}
-                      disabled={busy || !status.connected || Boolean(activeCmd)}
-                      title="Mock simulation Home [0,-30,60,0,45,0] (not real FR5 Home)"
-                      className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-[#E2E8F0] bg-white px-3 text-xs font-semibold text-[#172B43] hover:bg-[#F8FAFC] disabled:cursor-not-allowed disabled:text-[#94A3B8]"
-                    >
-                      <Home className="h-3.5 w-3.5" />
-                      Request Mock Home
-                    </button>
-                  )}
-
-                  <button
-                    type="button"
-                    onClick={handleStopMotion}
-                    disabled={stopLocked || busy || !status.connected}
-                    title={stopLocked ? LOCK_TOOLTIP : 'Out-of-band software stop (NOT a physical E-Stop)'}
-                    className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-red-200 bg-red-50 px-3 text-xs font-semibold text-[#DC2626] hover:bg-red-100 disabled:cursor-not-allowed disabled:border-[#E2E8F0] disabled:bg-[#F8FAFC] disabled:text-[#94A3B8]"
-                  >
-                    <OctagonX className="h-3.5 w-3.5" />
-                    {stopLocked ? 'Software Stop (Locked)' : isMock ? 'Mock Stop (Not E-Stop)' : 'Stop Move (TCP 8080 • Not E-Stop)'}
-                  </button>
-                </div>
-              </div>
-            </form>
-          </section>
-
-          {/* Supervised Joint Jogging (StartJOG step <= 5 deg, requires approval) */}
-          <section className="rounded-xl border border-[#E2E8F0] bg-white p-4 shadow-xs">
-            <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-              <div>
-                <h3 className="text-sm font-bold text-[#172B43]">
-                  {jogLocked ? 'Joint Jogging (Locked — Opt-in Required)' : `Supervised Joint Jogging (Step <= ${maxJogStepDeg}°)`}
-                </h3>
-                <p className="text-xs text-[#64748B]">
-                  Single bounded joint step (`StartJOG ref=0`) queued for explicit approval; Cartesian jog remains locked.
-                </p>
-              </div>
-              <div className="flex items-center gap-1">
-                {[0.5, 1.0, 2.0, 5.0]
-                  .filter((s) => s <= maxJogStepDeg)
-                  .map((stepVal) => (
-                    <button
-                      key={stepVal}
-                      type="button"
-                      disabled={jogLocked}
-                      onClick={() => setJogStepDeg(stepVal)}
-                      className={`rounded border px-2 py-1 font-mono text-[11px] font-semibold ${
-                        jogStepDeg === stepVal
-                          ? 'border-[#087FC1] bg-sky-50 text-[#087FC1]'
-                          : 'border-[#E2E8F0] bg-[#F8FAFC] text-[#64748B]'
-                      } disabled:opacity-50`}
-                    >
-                      {stepVal}°
-                    </button>
-                  ))}
-              </div>
-            </div>
-
-            <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
-              {[1, 2, 3, 4, 5, 6].map((axis) => (
-                <div
-                  key={axis}
-                  className="flex items-center justify-between rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] px-3 py-2"
-                >
-                  <span className="text-xs font-bold text-[#172B43]">J{axis}</span>
-                  <div className="flex items-center gap-1.5">
-                    <button
-                      type="button"
-                      disabled={jogLocked || busy || !status.connected || Boolean(activeCmd)}
-                      onClick={() => handleRequestJog(axis, -1)}
-                      aria-label={`Jog J${axis} minus`}
-                      title={jogLocked ? LOCK_TOOLTIP : `Queue Jog J${axis} -${jogStepDeg}°`}
-                      className="h-7 rounded border border-[#E2E8F0] bg-white px-2.5 font-mono text-xs font-bold text-[#172B43] hover:bg-sky-50 hover:text-[#087FC1] disabled:cursor-not-allowed disabled:text-[#94A3B8]"
-                    >
-                      -{jogStepDeg}°
-                    </button>
-                    <button
-                      type="button"
-                      disabled={jogLocked || busy || !status.connected || Boolean(activeCmd)}
-                      onClick={() => handleRequestJog(axis, 1)}
-                      aria-label={`Jog J${axis} plus`}
-                      title={jogLocked ? LOCK_TOOLTIP : `Queue Jog J${axis} +${jogStepDeg}°`}
-                      className="h-7 rounded border border-[#E2E8F0] bg-white px-2.5 font-mono text-xs font-bold text-[#172B43] hover:bg-sky-50 hover:text-[#087FC1] disabled:cursor-not-allowed disabled:text-[#94A3B8]"
-                    >
-                      +{jogStepDeg}°
-                    </button>
-                  </div>
-                </div>
-              ))}
-            </div>
-          </section>
-
-          {/* Pending / Active Command Lifecycle */}
-          <section className="rounded-xl border border-[#E2E8F0] bg-white p-4 shadow-xs">
-            <div className="mb-3 flex items-center justify-between">
-              <h3 className="text-sm font-bold text-[#172B43]">Command Lifecycle &amp; Approval Gate</h3>
-              {displayCmd && (
-                <span className={`rounded-md border px-2.5 py-0.5 font-mono text-xs font-semibold ${stateBadgeClass(displayCmd.lifecycle_state)}`}>
-                  {displayCmd.lifecycle_state}
-                </span>
-              )}
-            </div>
-
-            {!displayCmd ? (
-              <div className="rounded-lg border border-dashed border-[#E2E8F0] bg-[#F8FAFC] p-4 text-center text-xs text-[#64748B]">
-                No pending or recent motion commands in this session.
-              </div>
-            ) : (
+          {/* Approval card appears whenever a command is pending or recently executed */}
+          {displayCmd && (
+            <Card
+              title={activeCmd ? 'Review & approve' : 'Last command'}
+              actions={<Pill tone={stateTone(displayCmd.lifecycle_state)}>{displayCmd.lifecycle_state}</Pill>}
+              className={displayCmd.lifecycle_state === 'pending' ? 'border-amber-300' : ''}
+            >
               <div className="space-y-3 text-xs">
-                <div className="grid grid-cols-2 gap-2 rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] p-3 sm:grid-cols-3">
-                  <div>
-                    <div className="text-[10px] text-[#64748B]">Command ID / Type</div>
-                    <div className="font-mono font-bold text-[#172B43]">
-                      {displayCmd.command_id.slice(0, 10)} • {displayCmd.command_type}
-                    </div>
-                  </div>
-                  <div>
-                    <div className="text-[10px] text-[#64748B]">Approval / Execution</div>
-                    <div className="font-mono font-semibold text-[#172B43]">
-                      {displayCmd.approval_state} / {displayCmd.execution_state}
-                    </div>
-                  </div>
-                  <div>
-                    <div className="text-[10px] text-[#64748B]">Completion Outcome</div>
-                    <div className="font-mono font-semibold text-[#172B43]">
-                      {displayCmd.actual_completion_state}
-                      {displayCmd.sdk_return_code !== null ? ` (rc=${displayCmd.sdk_return_code})` : ''}
-                    </div>
+                <div>
+                  <div className="text-sm font-bold text-[#172B43]">{describeCommand(displayCmd)}</div>
+                  <div className="mt-0.5 font-mono text-[11px] text-[#64748B]">
+                    {displayCmd.command_type} · speed {displayCmd.requested_speed_pct}% · id {displayCmd.command_id.slice(0, 8)}
+                    {displayCmd.sdk_return_code !== null ? ` · rc=${displayCmd.sdk_return_code}` : ''}
                   </div>
                 </div>
 
-                {displayCmd.progress_pct !== null && (
+                {displayCmd.lifecycle_state === 'pending' && (
+                  <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-amber-200 bg-amber-50 p-3">
+                    <span className="font-medium text-[#92400E]">
+                      Verify the translucent 3D pose, then approve. Expires in{' '}
+                      <strong className="font-mono">{displayCmd.expires_in_sec.toFixed(0)}s</strong>.
+                    </span>
+                    <div className="flex gap-2">
+                      <button
+                        type="button"
+                        disabled={approveLocked || busy}
+                        onClick={() => handleApprove(displayCmd.command_id)}
+                        className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-[#16A34A] px-4 text-xs font-semibold text-white hover:bg-[#15803D] disabled:cursor-not-allowed disabled:bg-[#CBD5E1]"
+                      >
+                        <CheckCircle2 className="h-3.5 w-3.5" />
+                        {isMock ? 'Approve (Mock)' : 'Approve & Execute'}
+                      </button>
+                      <button type="button" disabled={busy} onClick={() => handleReject(displayCmd.command_id)} className={ghostBtn}>
+                        <XCircle className="h-3.5 w-3.5 text-[#DC2626]" />
+                        Reject
+                      </button>
+                      <button type="button" disabled={busy} onClick={() => handleCancel(displayCmd.command_id)} className={`${ghostBtn} text-[#64748B]`}>
+                        Cancel
+                      </button>
+                    </div>
+                  </div>
+                )}
+
+                {displayCmd.progress_pct !== null && displayCmd.lifecycle_state !== 'pending' && (
                   <div className="space-y-1">
                     <div className="flex justify-between text-[11px] text-[#64748B]">
-                      <span>Motion Progress</span>
+                      <span>Progress</span>
                       <span className="font-mono font-semibold text-[#087FC1]">{displayCmd.progress_pct.toFixed(1)}%</span>
                     </div>
                     <div className="h-2 w-full overflow-hidden rounded-full bg-[#E2E8F0]">
@@ -623,183 +482,563 @@ export const MotionControl: React.FC = () => {
                   </div>
                 )}
 
+                {displayCmd.lifecycle_state !== 'pending' && (
+                  <div className="text-[11px] text-[#64748B]">
+                    Outcome: <span className="font-mono font-semibold text-[#172B43]">{displayCmd.actual_completion_state}</span>
+                  </div>
+                )}
+
                 {displayCmd.error_message && (
                   <div className="rounded border border-red-200 bg-red-50 px-2.5 py-1.5 text-xs text-[#DC2626]">
                     {displayCmd.error_code}: {displayCmd.error_message}
                   </div>
                 )}
 
-                {displayCmd.lifecycle_state === 'pending' && (
-                  <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-amber-200 bg-amber-50 p-3">
-                    <span className="font-medium text-[#92400E]">
-                      Awaiting local approval • expires in <strong className="font-mono">{displayCmd.expires_in_sec.toFixed(0)}s</strong>
-                    </span>
-                    <div className="flex gap-2">
-                      <button
-                        type="button"
-                        disabled={approveLocked || busy}
-                        onClick={() => handleApprove(displayCmd.command_id)}
-                        className="inline-flex h-8 items-center gap-1 rounded-md bg-[#16A34A] px-3 text-xs font-semibold text-white hover:bg-[#15803D] disabled:cursor-not-allowed disabled:bg-[#CBD5E1]"
-                      >
-                        <CheckCircle2 className="h-3.5 w-3.5" />
-                        {isMock ? 'Approve (Mock)' : 'Approve & Execute'}
-                      </button>
-                      <button
-                        type="button"
-                        disabled={busy}
-                        onClick={() => handleReject(displayCmd.command_id)}
-                        className="inline-flex h-8 items-center gap-1 rounded-md border border-[#E2E8F0] bg-white px-3 text-xs font-semibold text-[#172B43] hover:bg-[#F8FAFC] disabled:cursor-not-allowed"
-                      >
-                        <XCircle className="h-3.5 w-3.5 text-[#DC2626]" />
-                        Reject
-                      </button>
-                      <button
-                        type="button"
-                        disabled={busy}
-                        onClick={() => handleCancel(displayCmd.command_id)}
-                        className="inline-flex h-8 items-center rounded-md border border-[#E2E8F0] bg-white px-3 text-xs font-semibold text-[#64748B] hover:bg-[#F8FAFC] disabled:cursor-not-allowed"
-                      >
-                        Cancel Pending
-                      </button>
-                    </div>
-                  </div>
-                )}
-
                 {displayCmd.interlocks.length > 0 && (
                   <div>
-                    <div className="mb-1 text-[11px] font-semibold text-[#64748B]">Backend Software Interlocks Checked</div>
-                    <div className="grid grid-cols-1 gap-1 sm:grid-cols-2">
-                      {displayCmd.interlocks.map((chk) => (
-                        <div
-                          key={chk.name}
-                          className="flex items-center justify-between rounded border border-[#E2E8F0] bg-[#F8FAFC] px-2 py-1 text-[11px]"
-                        >
-                          <span className="truncate font-mono text-[#172B43]">{chk.name}</span>
-                          <span className={`ml-2 shrink-0 font-semibold ${chk.passed ? 'text-[#16A34A]' : 'text-[#DC2626]'}`}>
-                            {chk.passed ? 'PASS' : 'FAIL'}
-                          </span>
-                        </div>
-                      ))}
-                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setShowInterlocks((v) => !v)}
+                      aria-expanded={showInterlocks}
+                      className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#087FC1] hover:underline"
+                    >
+                      {showInterlocks ? <ChevronDown className="h-3 w-3" /> : <ChevronRight className="h-3 w-3" />}
+                      Safety checks ({displayCmd.interlocks.filter((c) => c.passed).length}/{displayCmd.interlocks.length} passed)
+                    </button>
+                    {showInterlocks && (
+                      <div className="mt-1.5 grid grid-cols-1 gap-1 sm:grid-cols-2">
+                        {displayCmd.interlocks.map((chk) => (
+                          <div
+                            key={chk.name}
+                            className="flex items-center justify-between rounded border border-[#E2E8F0] bg-[#F8FAFC] px-2 py-1 text-[11px]"
+                          >
+                            <span className="truncate font-mono text-[#172B43]">{chk.name}</span>
+                            <span className={`ml-2 shrink-0 font-semibold ${chk.passed ? 'text-[#16A34A]' : 'text-[#DC2626]'}`}>
+                              {chk.passed ? 'PASS' : 'FAIL'}
+                            </span>
+                          </div>
+                        ))}
+                      </div>
+                    )}
                   </div>
                 )}
               </div>
-            )}
-          </section>
-
-          {/* Locked Subsystems */}
-          <section className="rounded-xl border border-[#E2E8F0] bg-white p-4 shadow-xs">
-            <div className="mb-3 flex items-center justify-between">
-              <h3 className="text-sm font-bold text-[#172B43]">Servo Enable, Cartesian MoveL &amp; Cartesian Jog (Locked)</h3>
-              <span className="text-xs text-[#64748B]">Euler &amp; pendant checks required</span>
-            </div>
-            <div className="flex flex-wrap gap-2">
-              {['Enable Servo', 'Disable Servo', 'Cartesian MoveL', 'Cartesian Jog +/-', 'Reset Error'].map((label) => (
-                <button
-                  key={label}
-                  type="button"
-                  disabled
-                  title={SUBSYSTEM_LOCK_TOOLTIP}
-                  className="inline-flex h-8 cursor-not-allowed items-center gap-1.5 rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] px-3 text-xs font-semibold text-[#94A3B8]"
-                >
-                  {label.includes('Servo') ? <Power className="h-3.5 w-3.5" /> : <Lock className="h-3.5 w-3.5" />}
-                  {label}
-                </button>
-              ))}
-            </div>
-          </section>
-
-          {/* Command History */}
-          <section className="rounded-xl border border-[#E2E8F0] bg-white p-4 shadow-xs">
-            <h3 className="mb-2 text-sm font-bold text-[#172B43]">
-              Motion Command History ({motionState?.history.length ?? 0})
-            </h3>
-            {!motionState || motionState.history.length === 0 ? (
-              <p className="text-xs text-[#64748B]">No completed, cancelled, or failed motion commands recorded yet.</p>
-            ) : (
-              <div className="max-h-48 overflow-auto">
-                <table className="w-full text-left text-xs">
-                  <thead>
-                    <tr className="border-b border-[#E2E8F0] text-[#64748B]">
-                      <th className="py-1.5 pr-2 font-semibold">ID</th>
-                      <th className="py-1.5 pr-2 font-semibold">Type</th>
-                      <th className="py-1.5 pr-2 font-semibold">Lifecycle</th>
-                      <th className="py-1.5 pr-2 font-semibold">Outcome</th>
-                      <th className="py-1.5 font-semibold">Speed</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-[#F1F5F9]">
-                    {motionState.history.map((item) => (
-                      <tr key={item.command_id}>
-                        <td className="py-1.5 pr-2 font-mono text-[11px]">{item.command_id.slice(0, 8)}</td>
-                        <td className="py-1.5 pr-2 font-semibold">{item.command_type}</td>
-                        <td className="py-1.5 pr-2">
-                          <span className={`rounded border px-1.5 py-0.5 font-mono text-[10px] ${stateBadgeClass(item.lifecycle_state)}`}>
-                            {item.lifecycle_state}
-                          </span>
-                        </td>
-                        <td className="py-1.5 pr-2 font-mono text-[11px] text-[#64748B]">{item.actual_completion_state}</td>
-                        <td className="py-1.5 font-mono text-[11px]">{item.requested_speed_pct}%</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            )}
-          </section>
+            </Card>
+          )}
         </div>
 
-        {/* Right: Capabilities & Telemetry */}
-        <div className="space-y-4 lg:col-span-5">
-          <section className="rounded-xl border border-[#E2E8F0] bg-white p-4 shadow-xs">
-            <h3 className="mb-2 text-sm font-bold text-[#172B43]">Phase 3.3 Motion Capabilities &amp; Caps</h3>
-            <div className="divide-y divide-[#F1F5F9] rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] px-3 text-xs">
-              <div className="flex justify-between py-1.5">
-                <span className="text-[#64748B]">Driver</span>
-                <span className="font-mono font-semibold">{caps?.driver ?? status.driver}</span>
-              </div>
-              <div className="flex justify-between py-1.5">
-                <span className="text-[#64748B]">MoveJ / Joint Jog Gate</span>
-                <span className={`font-mono font-semibold ${anyPhysicalUnlocked ? 'text-[#DC2626]' : 'text-[#D97706]'}`}>
-                  MoveJ:{String(physicalMovejUnlocked)} • Jog:{String(physicalJogUnlocked)}
-                </span>
-              </div>
-              <div className="flex justify-between py-1.5">
-                <span className="text-[#64748B]">Stationary Verified</span>
-                <span className={`font-mono font-semibold ${stationaryVerified ? 'text-[#16A34A]' : 'text-[#64748B]'}`}>
-                  {String(stationaryVerified)}
-                </span>
-              </div>
-              <div className="flex justify-between py-1.5">
-                <span className="text-[#64748B]">Euler Verified (MoveL prep)</span>
-                <span className={`font-mono font-semibold ${caps?.euler_convention_verified ? 'text-[#16A34A]' : 'text-[#D97706]'}`}>
-                  {String(caps?.euler_convention_verified ?? false)}
-                </span>
-              </div>
-              <div className="flex justify-between py-1.5">
-                <span className="text-[#64748B]">Step Caps (MoveJ / Jog / Teach)</span>
-                <span className="font-mono font-semibold">
-                  {maxStepDeg}° / {maxJogStepDeg}° / {caps?.max_teach_step_deg ?? 15}°
-                </span>
-              </div>
-              <div className="flex justify-between py-1.5">
-                <span className="text-[#64748B]">Max Speed Cap</span>
-                <span className="font-mono font-semibold">{maxSpeedPct}%</span>
+        {/* Right: Stop & State, Pre-flight, 6-Joint Sliders / Jog Control */}
+        <div className="min-w-0 space-y-4 lg:col-span-5">
+          {/* Compact Stop + Robot State bar */}
+          <Card bodyClassName="space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex flex-wrap items-center gap-1.5 text-xs">
+                <Pill tone={!status.connected || status.enabled === null ? 'muted' : status.enabled ? 'ok' : 'warn'}>
+                  Servo: {!status.connected || status.enabled === null ? 'n/a' : status.enabled ? 'ON' : 'OFF'}
+                </Pill>
+                <Pill tone={!status.connected || status.motion_complete === null ? 'muted' : status.motion_complete ? 'ok' : 'info'}>
+                  {!status.connected || status.motion_complete === null ? 'n/a' : status.motion_complete ? 'Idle' : 'Moving'}
+                </Pill>
+                <Pill tone={!status.connected ? 'muted' : hasFault ? 'err' : 'ok'}>
+                  Fault: {!status.connected ? 'n/a' : hasFault ? `${mainErr}/${subErr}` : '0'}
+                </Pill>
               </div>
             </div>
-          </section>
+            <button
+              type="button"
+              onClick={handleStopMotion}
+              disabled={stopLocked || busy || !status.connected}
+              title={stopLocked ? LOCK_TOOLTIP : 'Out-of-band software stop (NOT a physical E-Stop)'}
+              className="inline-flex h-11 w-full items-center justify-center gap-2 rounded-lg border border-red-300 bg-red-50 text-sm font-bold text-[#DC2626] hover:bg-red-100 disabled:cursor-not-allowed disabled:border-[#E2E8F0] disabled:bg-[#F8FAFC] disabled:text-[#94A3B8]"
+            >
+              <OctagonX className="h-5 w-5" />
+              {stopLocked ? 'Software Stop (Locked)' : isMock ? 'Mock Stop' : 'Stop Move'}
+            </button>
+          </Card>
 
-          <section className="rounded-xl border border-[#E2E8F0] bg-white p-4 shadow-xs">
-            <h3 className="mb-3 text-sm font-bold text-[#172B43]">Actual Joint Readback (Driver Telemetry)</h3>
-            <JointTelemetry />
-          </section>
+          {!isMock && (
+            <Card
+              title="Pre-flight check"
+              subtitle="Does not move the robot."
+              actions={<Pill tone={stationaryVerified ? 'ok' : 'warn'}>{stationaryVerified ? 'Verified' : 'Not verified'}</Pill>}
+              bodyClassName="space-y-3"
+            >
+              <button
+                type="button"
+                onClick={handleVerifyStationary}
+                disabled={busy || !status.connected}
+                className="inline-flex h-9 w-full items-center justify-center gap-1.5 rounded-lg bg-[#087FC1] text-xs font-semibold text-white hover:bg-[#076EA8] disabled:cursor-not-allowed disabled:bg-[#CBD5E1] disabled:text-[#64748B]"
+              >
+                <ShieldCheck className="h-3.5 w-3.5" />
+                Run Stationary Verification
+              </button>
+              {stationaryReport && (
+                <div className="space-y-1.5 text-xs">
+                  <div className="flex items-center justify-between">
+                    <span className="text-[#64748B]">Stop channel</span>
+                    <Pill tone={stationaryReport.stop_channel_ok ? 'ok' : 'err'}>{stationaryReport.stop_channel_ok ? 'OK' : 'Failed'}</Pill>
+                  </div>
+                  <div className="flex items-center justify-between">
+                    <span className="text-[#64748B]">Telemetry</span>
+                    <Pill tone={stationaryReport.cnde_liveliness === 'live' ? 'ok' : 'warn'}>{stationaryReport.cnde_liveliness}</Pill>
+                  </div>
+                  <div className="flex items-center justify-between">
+                    <span className="text-[#64748B]">Euler check</span>
+                    <Pill tone={stationaryReport.euler_check?.verified ? 'ok' : 'warn'}>
+                      {stationaryReport.euler_check?.verified ? 'Matched' : 'Not matched'}
+                    </Pill>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setShowPreflightDetails((v) => !v)}
+                    aria-expanded={showPreflightDetails}
+                    className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#087FC1] hover:underline"
+                  >
+                    {showPreflightDetails ? <ChevronDown className="h-3 w-3" /> : <ChevronRight className="h-3 w-3" />}
+                    Technical details
+                  </button>
+                  {showPreflightDetails && (
+                    <dl className="space-y-1 rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] p-2.5 font-mono text-[11px] text-[#172B43]">
+                      <div>
+                        <dt className="text-[#64748B]">Stop channel (TCP 8080)</dt>
+                        <dd>{stationaryReport.stop_note}</dd>
+                      </div>
+                      <div>
+                        <dt className="text-[#64748B]">Euler check</dt>
+                        <dd>{stationaryReport.euler_check?.note ?? 'Unavailable'}</dd>
+                      </div>
+                      <div>
+                        <dt className="text-[#64748B]">Soft limits</dt>
+                        <dd>{stationaryReport.limit_note}</dd>
+                      </div>
+                      <div>
+                        <dt className="text-[#64748B]">ForwardKin</dt>
+                        <dd>{stationaryReport.fk_note}</dd>
+                      </div>
+                    </dl>
+                  )}
+                </div>
+              )}
+            </Card>
+          )}
 
-          <section className="rounded-xl border border-[#E2E8F0] bg-white p-4 shadow-xs">
-            <h3 className="mb-3 text-sm font-bold text-[#172B43]">Live TCP Readback</h3>
-            <TcpPosePanel />
-          </section>
+          {/* Joint Sliders & Jog Control Card */}
+          <Card
+            title="Control"
+            actions={
+              <Segmented
+                ariaLabel="Control mode"
+                value={controlTab}
+                onChange={(next) => {
+                  setControlTab(next);
+                  setJogHoverPreview(null);
+                }}
+                options={[
+                  { id: 'movej', label: 'Joint sliders' },
+                  { id: 'jog', label: 'Jog joint' },
+                ]}
+              />
+            }
+          >
+            {controlTab === 'movej' ? (
+              <form onSubmit={handleRequestMoveJ} className="space-y-3.5">
+                <div className="space-y-2.5">
+                  {targetJoints.map((val, idx) => {
+                    const [minLim, maxLim] = jointLimits[idx];
+                    const current = status.connected ? status.joints_deg?.[idx] : undefined;
+                    const parsedVal = val !== '' && Number.isFinite(Number(val)) ? Number(val) : (current ?? 0);
+                    const delta = current !== undefined ? parsedVal - current : null;
+                    const exceeds = !isMock && delta !== null && Math.abs(delta) > maxStepDeg;
+                    const sliderMin = !isMock && current !== undefined ? Math.max(minLim, Number((current - maxStepDeg).toFixed(1))) : minLim;
+                    const sliderMax = !isMock && current !== undefined ? Math.min(maxLim, Number((current + maxStepDeg).toFixed(1))) : maxLim;
+                    const sliderVal = Math.min(sliderMax, Math.max(sliderMin, parsedVal));
+                    const nudge = Math.min(2, maxStepDeg);
+
+                    return (
+                      <div key={idx} className="rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] px-3 py-2">
+                        <div className="flex items-center justify-between gap-2">
+                          <div className="flex items-center gap-2">
+                            <span className="inline-flex h-5 w-7 items-center justify-center rounded bg-[#172B43] font-mono text-[11px] font-bold text-white">
+                              J{idx + 1}
+                            </span>
+                            <span className="font-mono text-[11px] tabular-nums text-[#64748B]">
+                              Cur {current !== undefined ? `${current.toFixed(1)}°` : '--'}
+                            </span>
+                            {delta !== null && Math.abs(delta) > 0.05 && (
+                              <span
+                                className={`font-mono text-[11px] font-semibold tabular-nums ${
+                                  exceeds ? 'text-[#DC2626]' : 'text-[#087FC1]'
+                                }`}
+                              >
+                                ({delta >= 0 ? '+' : ''}
+                                {delta.toFixed(1)}°)
+                              </span>
+                            )}
+                          </div>
+
+                          <div className="flex items-center gap-1">
+                            <button
+                              type="button"
+                              disabled={movejLocked}
+                              onClick={() => handleNudgeTarget(idx, -nudge)}
+                              aria-label={`Nudge target J${idx + 1} minus`}
+                              className="h-6 rounded border border-[#E2E8F0] bg-white px-1.5 font-mono text-[10px] font-semibold text-[#087FC1] hover:bg-sky-50 disabled:text-[#CBD5E1]"
+                            >
+                              −{nudge}°
+                            </button>
+                            <input
+                              type="number"
+                              step="0.1"
+                              value={val}
+                              disabled={movejLocked}
+                              onChange={(e) => {
+                                const next = [...targetJoints];
+                                next[idx] = e.target.value;
+                                setTargetJoints(next);
+                              }}
+                              aria-label={`Target J${idx + 1}`}
+                              className={`${inputBase} h-6 w-16 px-1.5 py-0`}
+                            />
+                            <button
+                              type="button"
+                              disabled={movejLocked}
+                              onClick={() => handleNudgeTarget(idx, nudge)}
+                              aria-label={`Nudge target J${idx + 1} plus`}
+                              className="h-6 rounded border border-[#E2E8F0] bg-white px-1.5 font-mono text-[10px] font-semibold text-[#087FC1] hover:bg-sky-50 disabled:text-[#CBD5E1]"
+                            >
+                              +{nudge}°
+                            </button>
+                          </div>
+                        </div>
+
+                        <div className="mt-1.5 flex items-center gap-2">
+                          <span className="w-9 font-mono text-[10px] tabular-nums text-[#94A3B8]">{sliderMin}°</span>
+                          <input
+                            type="range"
+                            min={sliderMin}
+                            max={sliderMax}
+                            step={isMock ? 0.5 : 0.1}
+                            value={sliderVal}
+                            disabled={movejLocked}
+                            onChange={(e) => {
+                              const next = [...targetJoints];
+                              next[idx] = Number(e.target.value).toFixed(1);
+                              setTargetJoints(next);
+                            }}
+                            aria-label={`Slider J${idx + 1}`}
+                            className="h-1.5 flex-1 cursor-pointer accent-[#087FC1] disabled:cursor-not-allowed disabled:opacity-50"
+                          />
+                          <span className="w-9 text-right font-mono text-[10px] tabular-nums text-[#94A3B8]">{sliderMax}°</span>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+
+                {!isMock &&
+                  targetJoints.some((v, i) => {
+                    const cur = status.joints_deg?.[i];
+                    return cur !== undefined && v !== '' && Math.abs(Number(v) - cur) > maxStepDeg;
+                  }) && (
+                    <p className="rounded-md border border-red-200 bg-red-50 px-3 py-1.5 text-[11px] font-medium text-[#DC2626]">
+                      One or more joints change by more than {maxStepDeg}°. The backend will reject this request.
+                    </p>
+                  )}
+
+                {/* Speed Override */}
+                <div className="flex items-center justify-between gap-3 rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] px-3 py-2">
+                  <span className="text-xs font-semibold text-[#475569]">Speed (≤ {maxSpeedPct}%)</span>
+                  <div className="flex items-center gap-2">
+                    <input
+                      type="range"
+                      min="1"
+                      max={maxSpeedPct}
+                      step="1"
+                      value={Math.min(Number(speedPct) || 1, maxSpeedPct)}
+                      disabled={movejLocked && jogLocked}
+                      onChange={(e) => setSpeedPct(e.target.value)}
+                      aria-label="Speed slider"
+                      className="w-28 accent-[#087FC1]"
+                    />
+                    <input
+                      type="number"
+                      min="1"
+                      max={maxSpeedPct}
+                      step="1"
+                      value={speedPct}
+                      disabled={movejLocked && jogLocked}
+                      onChange={(e) => setSpeedPct(e.target.value)}
+                      aria-label="Speed percentage"
+                      className={`${inputBase} h-7 w-14`}
+                    />
+                    <span className="text-xs text-[#64748B]">%</span>
+                  </div>
+                </div>
+
+                {/* Preset & Submit Row */}
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex flex-wrap gap-1.5">
+                    {!movejLocked && (
+                      <button type="button" onClick={handleLoadCurrent} className={ghostBtn} title="Sync sliders to current robot pose">
+                        <RotateCcw className="h-3.5 w-3.5" />
+                        Sync current
+                      </button>
+                    )}
+                    {isMock && (
+                      <>
+                        <button type="button" onClick={handleLoadDemoPose} className={ghostBtn}>
+                          Demo pose
+                        </button>
+                        <button
+                          type="button"
+                          onClick={handleRequestHome}
+                          disabled={busy || !status.connected || Boolean(activeCmd)}
+                          title="Mock simulation Home [0,-30,60,0,45,0] (not real FR5 Home)"
+                          className={ghostBtn}
+                        >
+                          <Home className="h-3.5 w-3.5" />
+                          Home
+                        </button>
+                      </>
+                    )}
+                  </div>
+
+                  <button
+                    type="submit"
+                    disabled={Boolean(movejBlock) || busy}
+                    title={movejBlock ? LOCK_TOOLTIP : undefined}
+                    className="inline-flex h-10 items-center gap-1.5 rounded-lg bg-[#087FC1] px-4 text-xs font-semibold text-white hover:bg-[#076EA8] disabled:cursor-not-allowed disabled:bg-[#CBD5E1] disabled:text-[#64748B]"
+                  >
+                    <Play className="h-3.5 w-3.5" />
+                    {isMock ? 'Request Mock MoveJ' : 'Request Supervised MoveJ'}
+                  </button>
+                </div>
+
+                {movejBlock && (
+                  <p className="flex items-center gap-1.5 text-xs font-medium text-[#B45309]">
+                    <Lock className="h-3.5 w-3.5" />
+                    {movejBlock}
+                  </p>
+                )}
+              </form>
+            ) : (
+              <div className="space-y-3.5">
+                <div className="flex flex-wrap items-end justify-between gap-3">
+                  <div>
+                    <span className="mb-1 block text-[11px] font-semibold text-[#64748B]">Step size (max {maxJogStepDeg}°)</span>
+                    <div className="flex gap-1">
+                      {[0.5, 1.0, 2.0, 5.0]
+                        .filter((s) => s <= maxJogStepDeg)
+                        .map((stepVal) => (
+                          <button
+                            key={stepVal}
+                            type="button"
+                            disabled={jogLocked}
+                            onClick={() => setJogStepDeg(stepVal)}
+                            aria-pressed={jogStepDeg === stepVal}
+                            className={`h-8 rounded-lg border px-2.5 font-mono text-xs font-semibold disabled:opacity-50 ${
+                              jogStepDeg === stepVal
+                                ? 'border-[#087FC1] bg-sky-50 text-[#087FC1]'
+                                : 'border-[#E2E8F0] bg-white text-[#64748B] hover:bg-[#F8FAFC]'
+                            }`}
+                          >
+                            {stepVal}°
+                          </button>
+                        ))}
+                    </div>
+                  </div>
+                  <label className="block">
+                    <span className="mb-1 block text-[11px] font-semibold text-[#64748B]">Speed (≤ {maxSpeedPct}%)</span>
+                    <input
+                      type="number"
+                      min="1"
+                      max={maxSpeedPct}
+                      step="1"
+                      value={speedPct}
+                      disabled={jogLocked}
+                      onChange={(e) => setSpeedPct(e.target.value)}
+                      aria-label="Jog speed percentage"
+                      className={`${inputBase} h-8 w-20`}
+                    />
+                  </label>
+                </div>
+
+                <div className="space-y-2">
+                  {[1, 2, 3, 4, 5, 6].map((axis) => {
+                    const cur = status.connected ? status.joints_deg?.[axis - 1] : undefined;
+                    return (
+                      <div key={axis} className="flex items-center justify-between rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] px-3 py-2">
+                        <div className="flex items-center gap-2">
+                          <span className="inline-flex h-5 w-7 items-center justify-center rounded bg-[#172B43] font-mono text-[11px] font-bold text-white">
+                            J{axis}
+                          </span>
+                          <span className="font-mono text-xs tabular-nums text-[#475569]">{cur !== undefined ? `${cur.toFixed(2)}°` : '--'}</span>
+                        </div>
+                        <div className="flex items-center gap-1.5">
+                          <button
+                            type="button"
+                            disabled={Boolean(jogBlock) || busy}
+                            onMouseEnter={() => setJogHoverPreview({ axis, dir: -1 })}
+                            onMouseLeave={() => setJogHoverPreview(null)}
+                            onClick={() => handleRequestJog(axis, -1)}
+                            aria-label={`Jog J${axis} minus`}
+                            title={jogBlock ? LOCK_TOOLTIP : `Queue Jog J${axis} −${jogStepDeg}°`}
+                            className="h-8 min-w-14 rounded-md border border-[#E2E8F0] bg-white px-2.5 font-mono text-xs font-bold text-[#172B43] hover:bg-sky-50 hover:text-[#087FC1] disabled:cursor-not-allowed disabled:text-[#94A3B8]"
+                          >
+                            −{jogStepDeg}°
+                          </button>
+                          <button
+                            type="button"
+                            disabled={Boolean(jogBlock) || busy}
+                            onMouseEnter={() => setJogHoverPreview({ axis, dir: 1 })}
+                            onMouseLeave={() => setJogHoverPreview(null)}
+                            onClick={() => handleRequestJog(axis, 1)}
+                            aria-label={`Jog J${axis} plus`}
+                            title={jogBlock ? LOCK_TOOLTIP : `Queue Jog J${axis} +${jogStepDeg}°`}
+                            className="h-8 min-w-14 rounded-md border border-[#E2E8F0] bg-white px-2.5 font-mono text-xs font-bold text-[#172B43] hover:bg-sky-50 hover:text-[#087FC1] disabled:cursor-not-allowed disabled:text-[#94A3B8]"
+                          >
+                            +{jogStepDeg}°
+                          </button>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+
+                {jogBlock ? (
+                  <p className="flex items-center gap-1.5 text-xs font-medium text-[#B45309]">
+                    <Lock className="h-3.5 w-3.5" />
+                    {jogBlock}
+                  </p>
+                ) : (
+                  <p className="text-xs text-[#64748B]">Hover any button to preview the step in 3D. Each click queues one bounded step for approval.</p>
+                )}
+              </div>
+            )}
+          </Card>
+
+          <Card title="Not available yet" subtitle="Locked until Euler parity and pendant checks are signed off." bodyClassName="flex flex-wrap gap-1.5">
+            {['Enable Servo', 'Disable Servo', 'Cartesian MoveL', 'Cartesian Jog +/-', 'Reset Error'].map((label) => (
+              <button
+                key={label}
+                type="button"
+                disabled
+                title={SUBSYSTEM_LOCK_TOOLTIP}
+                className="inline-flex h-7 cursor-not-allowed items-center gap-1 rounded-md border border-[#E2E8F0] bg-[#F8FAFC] px-2 text-[11px] font-semibold text-[#94A3B8]"
+              >
+                {label.includes('Servo') ? <Power className="h-3 w-3" /> : <Lock className="h-3 w-3" />}
+                {label}
+              </button>
+            ))}
+          </Card>
         </div>
       </div>
+
+      {/* 4. Collapsible Details */}
+      <section className="rounded-xl border border-[#E2E8F0] bg-white shadow-xs">
+        <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-3">
+          <div>
+            <h2 className="text-sm font-bold text-[#172B43]">Details</h2>
+            <p className="text-xs text-[#64748B]">Limits, TCP pose and command history. Open only when needed.</p>
+          </div>
+          <div className="flex gap-1" role="group" aria-label="Detail sections">
+            {(
+              [
+                { id: 'limits', label: 'Safety limits' },
+                { id: 'tcp', label: 'TCP pose' },
+                { id: 'history', label: `History (${motionState?.history.length ?? 0})` },
+              ] as const
+            ).map((t) => (
+              <button
+                key={t.id}
+                type="button"
+                aria-pressed={detailsTab === t.id}
+                onClick={() => setDetailsTab((cur) => (cur === t.id ? null : t.id))}
+                className={`h-8 rounded-lg border px-3 text-xs font-semibold ${
+                  detailsTab === t.id
+                    ? 'border-[#087FC1] bg-sky-50 text-[#087FC1]'
+                    : 'border-[#E2E8F0] bg-white text-[#64748B] hover:bg-[#F8FAFC]'
+                }`}
+              >
+                {t.label}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        {detailsTab && (
+          <div className="border-t border-[#F1F5F9] p-4">
+            {detailsTab === 'limits' && (
+              <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+                <div className="divide-y divide-[#F1F5F9] rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] px-3 text-xs">
+                  {[
+                    ['Driver', caps?.driver ?? status.driver],
+                    ['Physical MoveJ', physicalMovejUnlocked ? 'Unlocked' : 'Locked'],
+                    ['Physical Jog', physicalJogUnlocked ? 'Unlocked' : 'Locked'],
+                    ['Pre-flight verified', stationaryVerified ? 'Yes' : 'No'],
+                    ['Euler convention verified', caps?.euler_convention_verified ? 'Yes' : 'No'],
+                    ['Max step (MoveJ / Jog / Teach)', `${maxStepDeg}° / ${maxJogStepDeg}° / ${caps?.max_teach_step_deg ?? 15}°`],
+                    ['Max speed', `${maxSpeedPct}%`],
+                  ].map(([k, v]) => (
+                    <div key={k} className="flex justify-between py-1.5">
+                      <span className="text-[#64748B]">{k}</span>
+                      <span className="font-mono font-semibold text-[#172B43]">{v}</span>
+                    </div>
+                  ))}
+                </div>
+                <div className="text-xs">
+                  <h3 className="mb-1.5 font-semibold text-[#172B43]">Why is motion locked?</h3>
+                  {caps?.blocked_reasons && caps.blocked_reasons.length > 0 ? (
+                    <ul className="list-disc space-y-0.5 pl-4 text-[#475569]">
+                      {caps.blocked_reasons.map((reason, idx) => (
+                        <li key={idx}>{reason}</li>
+                      ))}
+                    </ul>
+                  ) : (
+                    <p className="text-[#64748B]">{isMock ? 'Simulation mode has no physical locks.' : 'No blocking reasons reported.'}</p>
+                  )}
+                  {!isMock && <p className="mt-2 text-[#64748B]">{LOCK_TOOLTIP}</p>}
+                </div>
+              </div>
+            )}
+
+            {detailsTab === 'tcp' && <TcpPosePanel />}
+
+            {detailsTab === 'history' &&
+              (!motionState || motionState.history.length === 0 ? (
+                <p className="text-xs text-[#64748B]">No completed, cancelled, or failed motion commands recorded yet.</p>
+              ) : (
+                <div className="max-h-56 overflow-auto">
+                  <table className="w-full text-left text-xs">
+                    <thead>
+                      <tr className="border-b border-[#E2E8F0] text-[#64748B]">
+                        <th className="py-1.5 pr-2 font-semibold">Command</th>
+                        <th className="py-1.5 pr-2 font-semibold">Status</th>
+                        <th className="py-1.5 pr-2 font-semibold">Outcome</th>
+                        <th className="py-1.5 font-semibold">Speed</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-[#F1F5F9]">
+                      {motionState.history.map((item) => (
+                        <tr key={item.command_id}>
+                          <td className="py-1.5 pr-2">
+                            <div className="font-semibold text-[#172B43]">{describeCommand(item)}</div>
+                            <div className="font-mono text-[10px] text-[#94A3B8]">{item.command_id.slice(0, 8)}</div>
+                          </td>
+                          <td className="py-1.5 pr-2">
+                            <Pill tone={stateTone(item.lifecycle_state)}>{item.lifecycle_state}</Pill>
+                          </td>
+                          <td className="py-1.5 pr-2 font-mono text-[11px] text-[#64748B]">{item.actual_completion_state}</td>
+                          <td className="py-1.5 font-mono text-[11px]">{item.requested_speed_pct}%</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              ))}
+          </div>
+        )}
+      </section>
     </div>
   );
 };
