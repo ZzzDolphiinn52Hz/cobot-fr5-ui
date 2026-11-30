@@ -75,6 +75,9 @@ class MotionManager:
         history_size: int = 50,
         physical_movej_enabled: bool = False,
         physical_jog_enabled: bool = False,
+        physical_movel_enabled: bool = False,
+        physical_service_controls_enabled: bool = False,
+        unrestricted_limits: bool = False,
         require_stationary_check: bool = True,
         max_step_deg: float = 5.0,
         max_teach_step_deg: float = 15.0,
@@ -86,11 +89,14 @@ class MotionManager:
         self.robot_id = robot_id
         self.physical_movej_enabled = bool(physical_movej_enabled)
         self.physical_jog_enabled = bool(physical_jog_enabled)
+        self.physical_movel_enabled = bool(physical_movel_enabled)
+        self.physical_service_controls_enabled = bool(physical_service_controls_enabled)
+        self.unrestricted_limits = bool(unrestricted_limits)
         self.require_stationary_check = bool(require_stationary_check)
-        self.max_step_deg = max(0.5, min(15.0, float(max_step_deg)))
-        self.max_teach_step_deg = max(1.0, min(30.0, float(max_teach_step_deg)))
-        self.max_jog_step_deg = max(0.2, min(5.0, float(max_jog_step_deg)))
-        self.max_speed_pct = max(1.0, min(20.0, float(max_speed_pct)))
+        self.max_step_deg = max(0.5, min(360.0 if self.unrestricted_limits else 15.0, float(max_step_deg)))
+        self.max_teach_step_deg = max(1.0, min(360.0 if self.unrestricted_limits else 30.0, float(max_teach_step_deg)))
+        self.max_jog_step_deg = max(0.2, min(30.0 if self.unrestricted_limits else 5.0, float(max_jog_step_deg)))
+        self.max_speed_pct = max(1.0, min(100.0 if self.unrestricted_limits else 20.0, float(max_speed_pct)))
         self._lock = RLock()
 
         self._active: MotionCommandRecord | None = None
@@ -193,7 +199,9 @@ class MotionManager:
         stop_ok = bool(self._stationary_report and self._stationary_report.get('stop_channel_ok'))
         fairino_movej = (driver == 'fairino') and self.physical_movej_enabled
         fairino_jog = (driver == 'fairino') and self.physical_jog_enabled
-        any_fairino_unlocked = fairino_movej or fairino_jog
+        fairino_movel = (driver == 'fairino') and self.physical_movel_enabled
+        fairino_service = (driver == 'fairino') and self.physical_service_controls_enabled
+        any_fairino_unlocked = fairino_movej or fairino_jog or fairino_movel or fairino_service
 
         euler_info = (self._stationary_report or {}).get('euler_check') or {}
         euler_verified = bool(euler_info.get('verified', False))
@@ -214,6 +222,10 @@ class MotionManager:
                 supported.append('move_j')
             if fairino_jog:
                 supported.append('jog')
+            if fairino_movel:
+                supported.append('move_l')
+            if fairino_service:
+                supported.extend(['enable', 'disable', 'reset_error'])
             if supported:
                 supported.append('stop')
 
@@ -223,6 +235,9 @@ class MotionManager:
             read_only=(not is_mock) and (not any_fairino_unlocked),
             physical_motion_enabled=fairino_movej,
             physical_jog_enabled=fairino_jog,
+            physical_movel_enabled=fairino_movel,
+            physical_service_controls_enabled=fairino_service,
+            unrestricted_limits=self.unrestricted_limits,
             mock_execution_allowed=is_mock,
             require_stationary_check=self.require_stationary_check,
             stationary_verified=stationary_ok,
@@ -247,8 +262,17 @@ class MotionManager:
             return self.physical_movej_enabled
         if command_type == 'jog':
             return self.physical_jog_enabled
+        if command_type == 'move_l':
+            return self.physical_movel_enabled
+        if command_type in ('enable', 'disable', 'reset_error'):
+            return self.physical_service_controls_enabled
         if command_type == 'stop':
-            return self.physical_movej_enabled or self.physical_jog_enabled
+            return (
+                self.physical_movej_enabled
+                or self.physical_jog_enabled
+                or self.physical_movel_enabled
+                or self.physical_service_controls_enabled
+            )
         return False
 
     def _ensure_command_allowed(self, driver: str, command_type: str) -> None:
@@ -288,6 +312,7 @@ class MotionManager:
         joints = status_snap.get('joints_deg')
         stationary_ok = self._is_stationary_verified()
 
+        is_service_cmd = req.command_type in ('enable', 'disable', 'reset_error')
         checks: list[InterlockCheckItem] = [
             InterlockCheckItem(
                 name='driver_motion_gate',
@@ -296,17 +321,19 @@ class MotionManager:
                 detail='Mock simulation execution allowed.'
                 if is_mock
                 else (
-                    f'Supervised Phase 3.3 {req.command_type} opted-in.'
+                    f'Supervised {req.command_type} opted-in.'
                     if cmd_unlocked
                     else f'Physical {req.command_type} disabled for driver={driver}.'
                 ),
             ),
             InterlockCheckItem(
                 name='stationary_safety_verification',
-                passed=True if (is_mock or not self.require_stationary_check) else stationary_ok,
+                passed=True
+                if (is_mock or not self.require_stationary_check or req.command_type in ('disable', 'reset_error'))
+                else stationary_ok,
                 severity='blocker',
                 detail='Verified out-of-band TCP 8080 Stop & stationary snapshot.'
-                if (stationary_ok or is_mock)
+                if (stationary_ok or is_mock or req.command_type in ('disable', 'reset_error'))
                 else 'Stationary verification probe has not passed for this connection.',
             ),
             InterlockCheckItem(
@@ -317,9 +344,9 @@ class MotionManager:
             ),
             InterlockCheckItem(
                 name='motion_capability',
-                passed=motion_supported,
+                passed=True if (is_service_cmd and cmd_unlocked) else motion_supported,
                 severity='blocker',
-                detail='Driver reports motion capability enabled.' if motion_supported else 'Driver reports motion_supported=False.',
+                detail='Driver reports motion capability enabled.' if (motion_supported or (is_service_cmd and cmd_unlocked)) else 'Driver reports motion_supported=False.',
             ),
             InterlockCheckItem(
                 name='telemetry_freshness',
@@ -341,7 +368,9 @@ class MotionManager:
             ),
             InterlockCheckItem(
                 name='controller_fault_and_stops',
-                passed=(
+                passed=True
+                if req.command_type in ('reset_error', 'disable')
+                else (
                     (main_err in (None, 0))
                     and (sub_err in (None, 0))
                     and not estop
@@ -349,23 +378,31 @@ class MotionManager:
                     and not ss0
                     and not ss1
                 ),
-                severity='blocker',
-                detail='No software-reported fault/estop flags (not safety-rated).'
-                if not estop and not collision and (main_err in (None, 0))
-                else f'Fault/Stop active: err={main_err}/{sub_err}, estop={estop}, collision={collision}, ss0={ss0}, ss1={ss1}',
+                severity='info' if req.command_type in ('reset_error', 'disable') else 'blocker',
+                detail='Bypassed for error-reset / servo-disable.'
+                if req.command_type in ('reset_error', 'disable')
+                else (
+                    'No software-reported fault/estop flags (not safety-rated).'
+                    if not estop and not collision and (main_err in (None, 0))
+                    else f'Fault/Stop active: err={main_err}/{sub_err}, estop={estop}, collision={collision}, ss0={ss0}, ss1={ss1}'
+                ),
             ),
             InterlockCheckItem(
                 name='servo_enable_state',
-                passed=True if is_mock else (enabled is True),
-                severity='info' if is_mock else 'blocker',
+                passed=True if (is_mock or is_service_cmd) else (enabled is True),
+                severity='info' if (is_mock or is_service_cmd) else 'blocker',
                 detail='Simulated mock servo ready.'
                 if is_mock
-                else ('Robot servo enabled by operator.' if enabled is True else f'Servo not enabled (enabled={enabled}); operator must enable manually.'),
+                else (
+                    'Service command allowed regardless of current servo enable state.'
+                    if is_service_cmd
+                    else ('Robot servo enabled by operator.' if enabled is True else f'Servo not enabled (enabled={enabled}); operator must enable manually.')
+                ),
             ),
             InterlockCheckItem(
                 name='robot_stationary_before_dispatch',
-                passed=True if is_mock else (robot_state == 'stopped' and motion_complete is not False),
-                severity='blocker',
+                passed=True if (is_mock or is_service_cmd) else (robot_state == 'stopped' and motion_complete is not False),
+                severity='info' if is_service_cmd else 'blocker',
                 detail=f'robot_state={robot_state}, motion_complete={motion_complete}',
             ),
             InterlockCheckItem(
@@ -392,13 +429,13 @@ class MotionManager:
         prospective_joints: list[float] | None = req.target.joints_deg
         if req.command_type == 'jog':
             frame = req.target.jog_frame or 'joint'
-            if frame != 'joint':
+            if frame != 'joint' and not self.physical_movel_enabled:
                 checks.append(
                     InterlockCheckItem(
                         name='jog_frame_policy',
                         passed=False,
                         severity='blocker',
-                        detail=f'Jog frame {frame!r} is disabled in Phase 3.3 (joint jog only until Euler verified).',
+                        detail=f'Jog frame {frame!r} requires physical_movel_enabled=True.',
                     )
                 )
             else:
@@ -409,12 +446,12 @@ class MotionManager:
                         name='supervised_jog_step_cap',
                         passed=step_ok,
                         severity='blocker',
-                        detail=f'Jog step {step_val:.2f}° <= cap {self.max_jog_step_deg:.2f}°.'
+                        detail=f'Jog step {step_val:.2f} <= cap {self.max_jog_step_deg:.2f}.'
                         if step_ok
-                        else f'Jog step {step_val:.2f}° exceeds supervised cap ({self.max_jog_step_deg:.2f}°).',
+                        else f'Jog step {step_val:.2f} exceeds supervised cap ({self.max_jog_step_deg:.2f}).',
                     )
                 )
-            if isinstance(joints, (list, tuple)) and len(joints) == 6 and req.target.jog_axis and req.target.jog_direction and req.target.jog_step:
+            if frame == 'joint' and isinstance(joints, (list, tuple)) and len(joints) == 6 and req.target.jog_axis and req.target.jog_direction and req.target.jog_step:
                 pj = [float(v) for v in joints]
                 pj[req.target.jog_axis - 1] += float(req.target.jog_direction) * float(req.target.jog_step)
                 prospective_joints = pj
@@ -479,18 +516,18 @@ class MotionManager:
                     )
                 )
 
-        # Command type policy check (MoveL / ServoEnable / Disable remain disabled)
+        # Command type policy check
         if is_mock:
             cmd_ok = req.command_type not in ('move_l', 'enable', 'disable')
         else:
-            cmd_ok = req.command_type in ('move_j', 'jog', 'stop')
+            cmd_ok = self._is_command_unlocked_for_fairino(req.command_type)
         if not cmd_ok:
             checks.append(
                 InterlockCheckItem(
                     name='command_type_policy',
                     passed=False,
                     severity='blocker',
-                    detail=f'Command {req.command_type!r} is disabled in Phase 3.3 (MoveL/ServoEnable stay locked).',
+                    detail=f'Command {req.command_type!r} is disabled by current configuration.',
                 )
             )
 
@@ -555,9 +592,9 @@ class MotionManager:
                 detail = '; '.join(f'{b.name}: {b.detail}' for b in failed_blockers)
                 raise MotionError('interlock_rejected', f'Motion request blocked by software interlocks: {detail}', status_code=400)
 
-            # Resolve target joints for Jog so completion arrival verification can track progress!
+            # Resolve target joints for Joint Jog so completion arrival verification can track progress!
             target_payload = req.target
-            if req.command_type == 'jog' and target_payload.joints_deg is None:
+            if req.command_type == 'jog' and (target_payload.jog_frame or 'joint') == 'joint' and target_payload.joints_deg is None:
                 joints = status_snap.get('joints_deg')
                 if isinstance(joints, (list, tuple)) and len(joints) == 6 and target_payload.jog_axis and target_payload.jog_direction and target_payload.jog_step:
                     expected_q = [round(float(v), 4) for v in joints]
@@ -686,6 +723,16 @@ class MotionManager:
                 sdk_return_code=0,
                 progress_pct=0.0,
             )
+            if executing.command_type in ('enable', 'disable', 'reset_error'):
+                return self._transition(
+                    executing,
+                    'completed',
+                    reason=f'Service command {executing.command_type} completed (rc=0).',
+                    execution_state='completed',
+                    actual_completion_state='confirmed',
+                    sdk_return_code=0,
+                    progress_pct=100.0,
+                )
             return executing
 
     def reject_command(self, command_id: str, reason: str = 'Operator rejected request.') -> MotionCommandRecord:

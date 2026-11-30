@@ -288,6 +288,13 @@ class RobotService:
                             tool_id=cmd.target.tool_id,
                             workobject_id=cmd.target.workobject_id,
                         )
+                    if cmd.command_type == 'move_l' and self.motion_manager.physical_movel_enabled:
+                        return self.driver.move_linear(
+                            cmd.target.pose_mm_deg,
+                            speed_pct=cmd.requested_speed_pct,
+                            tool_id=cmd.target.tool_id,
+                            workobject_id=cmd.target.workobject_id,
+                        )
                     if cmd.command_type == 'jog' and self.motion_manager.physical_jog_enabled:
                         return self.driver.start_jog(
                             cmd.target.jog_axis,
@@ -296,8 +303,17 @@ class RobotService:
                             frame=cmd.target.jog_frame or 'joint',
                             speed_pct=cmd.requested_speed_pct,
                         )
+                    if cmd.command_type == 'enable' and self.motion_manager.physical_service_controls_enabled:
+                        return self.driver.set_robot_enable(True)
+                    if cmd.command_type == 'disable' and self.motion_manager.physical_service_controls_enabled:
+                        return self.driver.set_robot_enable(False)
+                    if cmd.command_type == 'reset_error' and self.motion_manager.physical_service_controls_enabled:
+                        return self.driver.reset_all_error()
                     if cmd.command_type == 'stop' and (
-                        self.motion_manager.physical_movej_enabled or self.motion_manager.physical_jog_enabled
+                        self.motion_manager.physical_movej_enabled
+                        or self.motion_manager.physical_jog_enabled
+                        or self.motion_manager.physical_movel_enabled
+                        or self.motion_manager.physical_service_controls_enabled
                     ):
                         return self.driver.stop()
 

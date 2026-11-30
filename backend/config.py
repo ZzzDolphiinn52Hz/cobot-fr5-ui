@@ -31,6 +31,9 @@ WEB_DEFAULTS = {
 MOTION_DEFAULTS = {
     'physical_movej_enabled': False,
     'physical_jog_enabled': False,
+    'physical_movel_enabled': False,
+    'physical_service_controls_enabled': False,
+    'unrestricted_limits': False,
     'require_stationary_check': True,
     'max_step_deg': 5.0,
     'max_teach_step_deg': 15.0,
@@ -75,12 +78,16 @@ def load_config(path=None):
     motion_cfg.update(cfg.get('motion') or {})
     motion_cfg['physical_movej_enabled'] = bool(motion_cfg.get('physical_movej_enabled', False))
     motion_cfg['physical_jog_enabled'] = bool(motion_cfg.get('physical_jog_enabled', False))
+    motion_cfg['physical_movel_enabled'] = bool(motion_cfg.get('physical_movel_enabled', False))
+    motion_cfg['physical_service_controls_enabled'] = bool(motion_cfg.get('physical_service_controls_enabled', False))
+    unrestricted = bool(motion_cfg.get('unrestricted_limits', False))
+    motion_cfg['unrestricted_limits'] = unrestricted
     motion_cfg['require_stationary_check'] = bool(motion_cfg.get('require_stationary_check', True))
-    motion_cfg['max_step_deg'] = max(0.5, min(15.0, float(motion_cfg['max_step_deg'])))
-    motion_cfg['max_teach_step_deg'] = max(1.0, min(30.0, float(motion_cfg['max_teach_step_deg'])))
-    motion_cfg['max_jog_step_deg'] = max(0.2, min(5.0, float(motion_cfg['max_jog_step_deg'])))
-    motion_cfg['max_speed_pct'] = max(1.0, min(20.0, float(motion_cfg['max_speed_pct'])))
-    motion_cfg['command_timeout_sec'] = max(3.0, min(30.0, float(motion_cfg['command_timeout_sec'])))
+    motion_cfg['max_step_deg'] = max(0.5, min(360.0 if unrestricted else 15.0, float(motion_cfg['max_step_deg'])))
+    motion_cfg['max_teach_step_deg'] = max(1.0, min(360.0 if unrestricted else 30.0, float(motion_cfg['max_teach_step_deg'])))
+    motion_cfg['max_jog_step_deg'] = max(0.2, min(30.0 if unrestricted else 5.0, float(motion_cfg['max_jog_step_deg'])))
+    motion_cfg['max_speed_pct'] = max(1.0, min(100.0 if unrestricted else 20.0, float(motion_cfg['max_speed_pct'])))
+    motion_cfg['command_timeout_sec'] = max(3.0, min(120.0 if unrestricted else 30.0, float(motion_cfg['command_timeout_sec'])))
     motion_cfg['blend_t_ms'] = max(0.0, min(500.0, float(motion_cfg['blend_t_ms'])))
     motion_cfg['rpc_timeout_sec'] = max(0.5, min(10.0, float(motion_cfg['rpc_timeout_sec'])))
     cfg['motion'] = motion_cfg
@@ -109,6 +116,22 @@ def is_physical_jog_unlocked(cfg) -> bool:
         cfg.get('driver') == 'fairino'
         and not bool(cfg.get('read_only', True))
         and bool((cfg.get('motion') or {}).get('physical_jog_enabled', False))
+    )
+
+
+def is_physical_movel_unlocked(cfg) -> bool:
+    return (
+        cfg.get('driver') == 'fairino'
+        and not bool(cfg.get('read_only', True))
+        and bool((cfg.get('motion') or {}).get('physical_movel_enabled', False))
+    )
+
+
+def is_physical_service_controls_unlocked(cfg) -> bool:
+    return (
+        cfg.get('driver') == 'fairino'
+        and not bool(cfg.get('read_only', True))
+        and bool((cfg.get('motion') or {}).get('physical_service_controls_enabled', False))
     )
 
 

@@ -19,6 +19,7 @@ Phase 3.3 builds incrementally on the verified Phase 3.2 `MoveJ` & Out-of-Band `
 ---
 
 ## 2. Implemented Changes
+## 2. Implemented Changes
 
 ### Backend & Safety Config
 - [backend/config.py](file:///f:/Downloads/FR5_Python_Qt_MCP_Starter/fr5_python_starter/backend/config.py) & [config/robot_config.yaml](file:///f:/Downloads/FR5_Python_Qt_MCP_Starter/fr5_python_starter/config/robot_config.yaml): Added `motion.physical_jog_enabled` (`false` default), `motion.max_jog_step_deg` (`5.0` clamped to `[0.2, 5.0]`), `motion.max_teach_step_deg` (`15.0` clamped to `[1.0, 30.0]`), and `is_physical_jog_unlocked(cfg)`.

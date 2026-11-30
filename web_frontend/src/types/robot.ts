@@ -282,6 +282,7 @@ export type MotionCommandType =
   | 'set_speed'
   | 'enable'
   | 'disable'
+  | 'reset_error'
   | 'stop'
   | 'move_home'
   | 'open_gripper'
@@ -360,6 +361,9 @@ export interface MotionCapabilities {
   read_only: boolean;
   physical_motion_enabled: boolean;
   physical_jog_enabled?: boolean;
+  physical_movel_enabled?: boolean;
+  physical_service_controls_enabled?: boolean;
+  unrestricted_limits?: boolean;
   mock_execution_allowed: boolean;
   require_stationary_check?: boolean;
   stationary_verified?: boolean;

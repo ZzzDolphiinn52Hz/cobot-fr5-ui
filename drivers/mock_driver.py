@@ -183,6 +183,15 @@ class MockDriver(RobotInterface):
             self._advance_simulation()
             self._sim_motion = None
 
+    def set_robot_enable(self, enabled: bool) -> int:
+        self._require()
+        self.enabled = bool(enabled)
+        return 0
+
+    def reset_all_error(self) -> int:
+        self._require()
+        return 0
+
     def verify_stationary(self) -> dict[str, Any]:
         self._require()
         return {

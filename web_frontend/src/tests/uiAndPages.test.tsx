@@ -136,10 +136,12 @@ describe('Industrial HMI Components & Safety-Locked Pages', () => {
     }
   });
 
-  it('enables Mock MoveJ sliders, updates 3D ghost target, and locks Enable Servo and MoveL', () => {
+  it('auto-syncs Mock MoveJ sliders to live robot joints, updates 3D ghost target, and locks Enable Servo and MoveL', () => {
     render(<MotionControl />);
     expect(screen.getByText(/Mock Simulation Enabled/i)).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /Request Mock MoveJ/i })).toBeEnabled();
+    expect(screen.queryByRole('button', { name: /Sync current/i })).not.toBeInTheDocument();
+    expect(screen.getByRole('spinbutton', { name: /Target J1/i })).toHaveValue(-131.6);
 
     const j1Slider = screen.getByRole('slider', { name: /Slider J1/i });
     fireEvent.change(j1Slider, { target: { value: '25' } });

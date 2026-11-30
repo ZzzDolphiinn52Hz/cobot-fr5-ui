@@ -57,6 +57,17 @@ class FairinoSDKDriver(RobotInterface):
         self.physical_jog_enabled = (
             not self.read_only and bool(self.motion_config.get('physical_jog_enabled', False))
         )
+        self.physical_movel_enabled = (
+            not self.read_only and bool(self.motion_config.get('physical_movel_enabled', False))
+        )
+        self.physical_service_controls_enabled = (
+            not self.read_only and bool(self.motion_config.get('physical_service_controls_enabled', False))
+        )
+        unrestricted = bool(self.motion_config.get('unrestricted_limits', False))
+        self.max_jog_step_deg = max(
+            0.2,
+            min(30.0 if unrestricted else 5.0, float(self.motion_config.get('max_jog_step_deg', 5.0))),
+        )
         self.rpc_timeout_sec = max(0.5, min(10.0, float(self.motion_config.get('rpc_timeout_sec', 2.5))))
         self.blend_t_ms = max(0.0, min(500.0, float(self.motion_config.get('blend_t_ms', 0.0))))
 
@@ -571,12 +582,18 @@ class FairinoSDKDriver(RobotInterface):
             cmds.append('move_j')
         if self.physical_jog_enabled:
             cmds.append('jog')
+        if self.physical_movel_enabled:
+            cmds.append('move_l')
+        if self.physical_service_controls_enabled:
+            cmds.extend(['enable', 'disable', 'reset_error'])
         if cmds:
             cmds.append('stop')
         return {
             'driver': 'fairino',
             'physical_motion_enabled': self.physical_movej_enabled,
             'physical_jog_enabled': self.physical_jog_enabled,
+            'physical_movel_enabled': self.physical_movel_enabled,
+            'physical_service_controls_enabled': self.physical_service_controls_enabled,
             'supported_commands': cmds,
             'stop_architecture_verified': False,
         }
@@ -586,16 +603,19 @@ class FairinoSDKDriver(RobotInterface):
             self._blocked()
         if self.robot is None:
             raise RuntimeError('Fairino controller is disconnected')
-        if frame != 'joint':
-            raise ValueError('Only joint frame jog is permitted in Phase 3.3 (Euler/TCP frames stay locked).')
+        ref_map = {'joint': 0, 'base': 2, 'tool': 4, 'workobject': 8}
+        if frame not in ref_map:
+            raise ValueError(f'Unsupported jog frame {frame!r}')
+        if frame != 'joint' and not self.physical_movel_enabled:
+            raise ValueError('Cartesian jog requires physical_movel_enabled=True.')
         ax = int(axis)
         if not 1 <= ax <= 6:
             raise ValueError('Jog axis must be in 1..6')
         sdk_dir = 1 if int(direction) >= 0 else 0
         max_dis = float(step)
         vel = float(speed_pct)
-        if not math.isfinite(max_dis) or not (0.0 < max_dis <= 5.0):
-            raise ValueError('Jog step must be in (0, 5.0] degrees')
+        if not math.isfinite(max_dis) or not (0.0 < max_dis <= self.max_jog_step_deg):
+            raise ValueError(f'Jog step must be in (0, {self.max_jog_step_deg}]')
         if not math.isfinite(vel) or not (0.0 < vel <= 100.0):
             raise ValueError('Jog speed must be in (0, 100]')
 
@@ -605,14 +625,20 @@ class FairinoSDKDriver(RobotInterface):
             if sc != 0:
                 return sc
 
+        ref = ref_map[frame]
         inner_proxy = getattr(self.robot, 'robot', None)
         if inner_proxy is not None:
             # Direct Robot.py:3346 RPC signature without while-flag retry loop
-            return int(self._new_bounded_proxy().StartJOG(0, ax, sdk_dir, vel, 100.0, max_dis))
-        return int(self.robot.StartJOG(0, ax, sdk_dir, max_dis, vel=vel, acc=100.0))
+            return int(self._new_bounded_proxy().StartJOG(ref, ax, sdk_dir, vel, 100.0, max_dis))
+        return int(self.robot.StartJOG(ref, ax, sdk_dir, max_dis, vel=vel, acc=100.0))
 
     def stop_jog(self, frame: str = 'joint') -> int:
-        if not (self.physical_jog_enabled or self.physical_movej_enabled):
+        if not (
+            self.physical_jog_enabled
+            or self.physical_movej_enabled
+            or self.physical_movel_enabled
+            or self.physical_service_controls_enabled
+        ):
             self._blocked()
         return self._send_stop_tcp_8080()
 
@@ -629,10 +655,70 @@ class FairinoSDKDriver(RobotInterface):
         return self.stop_out_of_band()
 
     def move_linear(self, pose_mm_deg, speed_pct=20.0, **kwargs):
-        self._blocked()
+        if not self.physical_movel_enabled:
+            self._blocked()
+        if self.robot is None:
+            raise RuntimeError('Fairino controller is disconnected')
+
+        desc_pos = [float(v) for v in pose_mm_deg]
+        if len(desc_pos) != 6 or not all(math.isfinite(v) for v in desc_pos):
+            raise ValueError('move_linear requires 6 finite Cartesian values [x,y,z,rx,ry,rz]')
+        vel = float(speed_pct)
+        if not math.isfinite(vel) or not (0.0 < vel <= 100.0):
+            raise ValueError('speed_pct must be in (0, 100]')
+
+        safety_fn = getattr(self.robot, 'GetSafetyCode', None)
+        if callable(safety_fn):
+            sc = int(safety_fn())
+            if sc != 0:
+                return sc
+
+        tool_id = int(kwargs.get('tool_id') or 0)
+        user_id = int(kwargs.get('workobject_id') or 0)
+        blend_r = float(kwargs.get('blend_r_mm', 0.0))
+
+        inner_proxy = getattr(self.robot, 'robot', None)
+        if inner_proxy is not None:
+            proxy = self._new_bounded_proxy()
+            ik_ret = proxy.GetInverseKin(0, desc_pos, -1)
+            if not isinstance(ik_ret, (list, tuple)) or len(ik_ret) < 7 or int(ik_ret[0]) != 0:
+                code = int(ik_ret[0]) if isinstance(ik_ret, (list, tuple)) and ik_ret else -1
+                return code
+            joint_pos = [float(ik_ret[i]) for i in range(1, 7)]
+            # Direct Robot.py:3514 RPC signature with non-blocking blendR=0.0
+            rc = proxy.MoveL(
+                [
+                    joint_pos[0], joint_pos[1], joint_pos[2], joint_pos[3], joint_pos[4], joint_pos[5],
+                    desc_pos[0], desc_pos[1], desc_pos[2], desc_pos[3], desc_pos[4], desc_pos[5],
+                    tool_id, user_id, vel, 0.0, 100.0, blend_r,
+                    0, 0.0, 0.0, 0.0, 0.0, 0, 0,
+                    0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 100.0, 0,
+                ]
+            )
+            return int(rc)
+
+        return int(self.robot.MoveL(desc_pos, tool_id, user_id, vel=vel, blendR=blend_r))
 
     def set_speed_override(self, speed_pct):
         self._blocked()
 
     def set_robot_enable(self, enabled):
-        self._blocked()
+        if not self.physical_service_controls_enabled:
+            self._blocked()
+        if self.robot is None:
+            raise RuntimeError('Fairino controller is disconnected')
+        state = 1 if bool(enabled) else 0
+        inner_proxy = getattr(self.robot, 'robot', None)
+        if inner_proxy is not None:
+            return int(self._new_bounded_proxy().RobotEnable(state))
+        return int(self.robot.RobotEnable(state))
+
+    def reset_all_error(self):
+        if not self.physical_service_controls_enabled:
+            self._blocked()
+        if self.robot is None:
+            raise RuntimeError('Fairino controller is disconnected')
+        inner_proxy = getattr(self.robot, 'robot', None)
+        if inner_proxy is not None:
+            return int(self._new_bounded_proxy().ResetAllError())
+        return int(self.robot.ResetAllError())

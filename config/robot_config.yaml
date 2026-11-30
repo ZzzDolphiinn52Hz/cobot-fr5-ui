@@ -28,9 +28,12 @@ web:
     - http://localhost:3000
 read_only: true
 motion:
-  # Phase 3.2/3.3 supervised gates: remain FALSE until operator explicitly opts in locally
+  # Phase 3.2/3.3/3.4 supervised gates: remain FALSE until operator explicitly opts in locally
   physical_movej_enabled: false
   physical_jog_enabled: false
+  physical_movel_enabled: false
+  physical_service_controls_enabled: false
+  unrestricted_limits: false
   require_stationary_check: true
   max_step_deg: 5.0
   max_teach_step_deg: 15.0

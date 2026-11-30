@@ -15,7 +15,15 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
-from backend.config import ROOT, is_physical_jog_unlocked, is_physical_movej_unlocked, load_config, make_driver
+from backend.config import (
+    ROOT,
+    is_physical_jog_unlocked,
+    is_physical_movej_unlocked,
+    is_physical_movel_unlocked,
+    is_physical_service_controls_unlocked,
+    load_config,
+    make_driver,
+)
 from backend.local_bridge import LocalBridge
 from backend.motion_manager import MotionError, MotionManager
 from backend.position_manager import PositionManager
@@ -68,11 +76,16 @@ def create_app(
         motion_cfg = cfg.get('motion') or {}
         unlocked_movej = is_physical_movej_unlocked(cfg)
         unlocked_jog = is_physical_jog_unlocked(cfg)
+        unlocked_movel = is_physical_movel_unlocked(cfg)
+        unlocked_service = is_physical_service_controls_unlocked(cfg)
         motion_mgr = MotionManager(
             ttl_sec=app_cfg['request_ttl_sec'],
             execution_timeout_sec=motion_cfg.get('command_timeout_sec', 12.0),
             physical_movej_enabled=unlocked_movej,
             physical_jog_enabled=unlocked_jog,
+            physical_movel_enabled=unlocked_movel,
+            physical_service_controls_enabled=unlocked_service,
+            unrestricted_limits=bool(motion_cfg.get('unrestricted_limits', False)),
             require_stationary_check=bool(motion_cfg.get('require_stationary_check', True)),
             max_step_deg=float(motion_cfg.get('max_step_deg', 5.0)),
             max_teach_step_deg=float(motion_cfg.get('max_teach_step_deg', 15.0)),

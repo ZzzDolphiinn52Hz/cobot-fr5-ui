@@ -14,6 +14,7 @@ MotionCommandType = Literal[
     'set_speed',
     'enable',
     'disable',
+    'reset_error',
     'stop',
     'move_home',
     'open_gripper',
@@ -189,6 +190,9 @@ class MotionCapabilitiesModel(BaseModel):
     read_only: bool
     physical_motion_enabled: bool
     physical_jog_enabled: bool = False
+    physical_movel_enabled: bool = False
+    physical_service_controls_enabled: bool = False
+    unrestricted_limits: bool = False
     mock_execution_allowed: bool
     require_stationary_check: bool = True
     stationary_verified: bool = False
