@@ -26,6 +26,7 @@ class _Packet:
         self.safety_stop0_state = 0
         self.safety_stop1_state = 0
         self.year = 2026
+        self.frame_cnt = 100
         self.jt_cur_pos = [1.0, -20.0, 30.0, 0.0, 45.0, 0.0]
         self.tl_cur_pos = [300.0, 0.0, 400.0, 180.0, 0.0, 0.0]
         self.flange_cur_pos = [300.0, 0.0, 400.0, 180.0, 0.0, 0.0]
@@ -185,9 +186,42 @@ class HeadlessTelemetryServiceTests(unittest.TestCase):
             snap = cache.snapshot()
             self.assertTrue(snap['connected'])
             self.assertEqual(snap['telemetry_source'], 'cnde_cache')
+            self.assertEqual(snap['controller_frame'], 100)
             self.assertGreaterEqual(sdk.cnde_calls, 2)
             self.assertEqual(sdk.concurrent_calls, 0)
             self.assertEqual(sdk.write_calls, [])
+        finally:
+            telemetry.stop()
+
+    def test_defers_blocking_slow_xmlrpc_while_cnde_advances_in_motion(self):
+        sdk = _InstrumentedFakeSDK()
+        sdk.packet.robot_state = 2  # running
+        sdk.packet.motion_done = 0
+        driver = FairinoSDKDriver('192.0.2.1')
+        driver.robot = sdk
+        service = RobotService(driver)
+        cache = RobotStateCache('fairino', stale_after_sec=3.0, controller_ip='192.0.2.1')
+        telemetry = HeadlessTelemetryService(service, cache, telemetry_hz=20, slow_status_hz=2.0)
+
+        orig_cnde = sdk.GetRobotRealTimeState
+
+        def _advancing_cnde():
+            sdk.packet.frame_cnt += 1
+            return orig_cnde()
+
+        sdk.GetRobotRealTimeState = _advancing_cnde
+        telemetry.start()
+        try:
+            # First two fast polls establish advancing frame_cnt + active motion
+            telemetry.poll_once(fast=True)
+            telemetry.poll_once(fast=True)
+            rpc_before = sdk.rpc_calls
+            telemetry._last_slow_poll_mono = time.monotonic()
+            telemetry._next_slow_poll = time.monotonic() - 0.1
+            time.sleep(0.35)
+            # Slow XML-RPC polls should be deferred while CNDE is actively advancing mid-motion
+            self.assertEqual(sdk.rpc_calls, rpc_before)
+            self.assertGreater(cache.snapshot()['controller_frame'], 102)
         finally:
             telemetry.stop()
 

@@ -33,7 +33,7 @@ class HeadlessTelemetryService:
     ):
         self.service = service
         self.state_cache = state_cache
-        self.telemetry_hz = max(1, min(20, int(telemetry_hz)))
+        self.telemetry_hz = max(1, min(30, int(telemetry_hz)))
         self.slow_status_hz = max(0.5, min(2.0, float(slow_status_hz)))
         self.effective_hz = float(self.telemetry_hz)
         self.on_snapshot = on_snapshot
@@ -51,6 +51,8 @@ class HeadlessTelemetryService:
         self._consecutive_errors = 0
         self._consecutive_slow_reads = 0
         self._next_slow_poll = 0.0
+        self._last_slow_poll_mono = 0.0
+        self._cnde_active_motion = False
         self._last_connected = False
         self._reschedule_now = False
 
@@ -147,9 +149,18 @@ class HeadlessTelemetryService:
         if not connected:
             self._consecutive_errors = 0
             self._consecutive_slow_reads = 0
+            self._cnde_active_motion = False
             self.rate_degraded = False
             self.effective_hz = float(self.telemetry_hz)
             return
+
+        cnde_live = (
+            status.get('telemetry_source') == 'cnde_cache'
+            and status.get('controller_freshness') == 'cnde_frame_cnt_advancing'
+            and not status.get('stale')
+        )
+        moving = status.get('motion_complete') is False or status.get('robot_state') in ('running', 'drag')
+        self._cnde_active_motion = bool(cnde_live and moving)
 
         if status.get('stale'):
             self._consecutive_errors += 1
@@ -218,7 +229,11 @@ class HeadlessTelemetryService:
             if self._poll_future is None and time.monotonic() >= next_poll:
                 now = time.monotonic()
                 use_fast = now < self._next_slow_poll
+                if not use_fast and self._cnde_active_motion and (now - self._last_slow_poll_mono) < 5.0:
+                    # Avoid mid-motion blocking XML-RPC stalls while CNDE frame_cnt is actively advancing.
+                    use_fast = True
                 if not use_fast:
+                    self._last_slow_poll_mono = now
                     self._next_slow_poll = now + (1.0 / self.slow_status_hz)
                 try:
                     last_poll_started = now

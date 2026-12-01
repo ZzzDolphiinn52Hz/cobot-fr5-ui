@@ -63,6 +63,7 @@ class RobotStateCache:
             'controller_freshness': 'not applicable (mock)' if is_mock else 'unknown',
             'end_to_end_latency': 'not applicable (mock)' if is_mock else 'unknown',
             'telemetry_source': None,
+            'controller_frame': None,
             'read_duration_ms': None,
             'sample_rate_hz': 0.0,
             'skipped_polls': 0,

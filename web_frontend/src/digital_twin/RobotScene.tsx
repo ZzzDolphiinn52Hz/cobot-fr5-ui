@@ -1,4 +1,4 @@
-import React, { Component, useCallback, useRef, useState } from 'react';
+import React, { Component, useCallback, useEffect, useRef, useState } from 'react';
 import { Canvas } from '@react-three/fiber';
 import * as THREE from 'three';
 import {
@@ -11,6 +11,7 @@ import {
   Power,
   RotateCcw,
   Trash2,
+  X,
 } from 'lucide-react';
 import { useConnectionStore } from '../stores/connectionStore';
 import { useRobotStore } from '../stores/robotStore';
@@ -102,6 +103,14 @@ export function RobotScene({
   const triggerCamera = useUiStore((s) => s.triggerCamera);
   const clearTrail = useUiStore((s) => s.clearTrail);
   const setFullscreenViewport = useUiStore((s) => s.setFullscreenViewport);
+  const errorAlert = useUiStore((s) => s.errorAlert);
+  const clearErrorAlert = useUiStore((s) => s.clearErrorAlert);
+
+  useEffect(() => {
+    if (!errorAlert) return;
+    const timer = window.setTimeout(() => clearErrorAlert(), 7000);
+    return () => window.clearTimeout(timer);
+  }, [errorAlert, clearErrorAlert]);
 
   const [menuOpen, setMenuOpen] = useState(false);
   const [meshesLoaded, setMeshesLoaded] = useState(false);
@@ -214,6 +223,23 @@ export function RobotScene({
 
       {/* Rounded 3D Canvas */}
       <div className={`relative w-full flex-1 overflow-hidden rounded-xl bg-[#EEF2F6] ${minHeightClass}`}>
+        {errorAlert && (
+          <div
+            role="alert"
+            className="pointer-events-auto absolute left-3 right-3 top-3 z-30 flex items-start gap-2.5 rounded-xl border border-red-200/90 bg-red-50/95 px-3.5 py-2.5 text-xs font-medium text-[#B91C1C] shadow-md backdrop-blur-sm"
+          >
+            <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-[#DC2626]" />
+            <span className="min-w-0 flex-1 break-words leading-relaxed">{errorAlert.message}</span>
+            <button
+              type="button"
+              onClick={clearErrorAlert}
+              aria-label="Dismiss error alert"
+              className="rounded-md p-0.5 text-[#DC2626]/70 transition-colors hover:bg-red-100 hover:text-[#B91C1C]"
+            >
+              <X className="h-3.5 w-3.5" />
+            </button>
+          </div>
+        )}
         <div className="absolute inset-0">
           <SceneErrorBoundary>
             <Canvas

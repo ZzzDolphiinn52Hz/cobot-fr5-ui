@@ -57,6 +57,9 @@ export function RobotModel({
 
   const interpolatorRef = useRef(new JointInterpolator());
   const lastSampleKeyRef = useRef<string | null>(null);
+  const lastControllerFrameRef = useRef<number | null>(null);
+  const lastPushedJointsRef = useRef<number[] | null>(null);
+  const lastBoundsUpdateRef = useRef<number>(0);
   const fpsFramesRef = useRef<number[]>([]);
   const lastMetricsPushRef = useRef<number>(0);
 
@@ -157,7 +160,8 @@ export function RobotModel({
 
   useFrame(() => {
     const nowSec = performance.now() * 0.001;
-    const status = useRobotStore.getState().status;
+    const robotState = useRobotStore.getState();
+    const status = robotState.status;
     const interpolator = interpolatorRef.current;
 
     const valid =
@@ -169,6 +173,9 @@ export function RobotModel({
 
     if (!valid) {
       interpolator.reset();
+      lastSampleKeyRef.current = null;
+      lastControllerFrameRef.current = null;
+      lastPushedJointsRef.current = null;
       if (rootGroupRef.current) {
         for (const name of Object.keys(linkGroupRefs.current)) {
           const g = linkGroupRefs.current[name];
@@ -184,13 +191,40 @@ export function RobotModel({
       return;
     }
 
-    const key = `${status.sequence}:${status.host_received_at_utc}`;
-    if (key !== lastSampleKeyRef.current) {
-      lastSampleKeyRef.current = key;
-      interpolator.pushSample(status.joints_deg, nowSec, true, false);
+    const joints = status.joints_deg!;
+    const hasControllerFrame =
+      typeof status.controller_frame === 'number' && Number.isFinite(status.controller_frame);
+    const prevJoints = lastPushedJointsRef.current;
+    const jointsMoved =
+      prevJoints === null || joints.some((val, i) => Math.abs(val - prevJoints[i]) > 1e-4);
+
+    let shouldPush = false;
+    if (hasControllerFrame) {
+      if (status.controller_frame !== lastControllerFrameRef.current) {
+        lastControllerFrameRef.current = status.controller_frame!;
+        shouldPush = true;
+      } else if (jointsMoved) {
+        // Fallback if an XML-RPC read observed movement while controller_frame was static.
+        shouldPush = true;
+      }
+    } else {
+      const key = `${status.sequence}:${status.host_received_at_utc}`;
+      if (key !== lastSampleKeyRef.current) {
+        lastSampleKeyRef.current = key;
+        shouldPush = true;
+      }
     }
 
-    const qVis = interpolator.sample(nowSec, smoothMotion) ?? status.joints_deg!;
+    if (shouldPush) {
+      const receiptSec =
+        robotState.lastSampleReceivedMonoMs !== null
+          ? Math.min(nowSec, robotState.lastSampleReceivedMonoMs * 0.001)
+          : nowSec;
+      interpolator.pushSample(joints, receiptSec, true, false);
+      lastPushedJointsRef.current = joints.slice();
+    }
+
+    const qVis = interpolator.sample(nowSec, smoothMotion) ?? joints;
     const linkMats = computeLinkTransforms(description, qVis);
 
     for (const asset of description.links) {
@@ -252,7 +286,8 @@ export function RobotModel({
       }
     }
 
-    if (rootGroupRef.current) {
+    if (rootGroupRef.current && (boundsRef.current === null || nowSec - lastBoundsUpdateRef.current >= 0.5)) {
+      lastBoundsUpdateRef.current = nowSec;
       rootGroupRef.current.updateMatrixWorld(true);
       const box = new THREE.Box3().setFromObject(rootGroupRef.current);
       if (!box.isEmpty()) {

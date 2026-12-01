@@ -1,5 +1,6 @@
 import React from 'react';
 import { RotateCcw, Shield } from 'lucide-react';
+import { SystemStatePanel } from '../components/telemetry/SystemStatePanel';
 import { useRobotStore } from '../stores/robotStore';
 import { useUiStore } from '../stores/uiStore';
 
@@ -109,6 +110,15 @@ export const Settings: React.FC = () => {
             </select>
           </div>
         </div>
+      </section>
+
+      {/* Live Controller & System Telemetry (moved from Dashboard) */}
+      <section className="rounded-xl border border-[#E2E8F0] bg-white p-4 shadow-xs lg:col-span-12">
+        <div className="mb-3">
+          <h2 className="text-sm font-bold text-[#0F172A]">System Telemetry &amp; Controller State</h2>
+          <p className="text-xs text-[#64748B]">Live controller mode, error codes, safety flags, and telemetry freshness.</p>
+        </div>
+        <SystemStatePanel />
       </section>
     </div>
   );

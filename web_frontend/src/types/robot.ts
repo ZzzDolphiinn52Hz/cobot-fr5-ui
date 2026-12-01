@@ -95,6 +95,7 @@ export interface RobotStatusSnapshot {
   controller_freshness: string;
   end_to_end_latency: string;
   telemetry_source: string | null;
+  controller_frame?: number | null;
   read_duration_ms: number | null;
   sample_rate_hz: number | null;
   skipped_polls: number;

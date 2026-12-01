@@ -57,7 +57,7 @@ def load_config(path=None):
 
     app_cfg = dict(APP_DEFAULTS)
     app_cfg.update(cfg.get('app') or {})
-    app_cfg['telemetry_hz'] = max(1, min(20, int(app_cfg['telemetry_hz'])))
+    app_cfg['telemetry_hz'] = max(1, min(30, int(app_cfg['telemetry_hz'])))
     app_cfg['slow_status_hz'] = max(0.5, min(2.0, float(app_cfg['slow_status_hz'])))
     app_cfg['render_hz'] = max(15, min(60, int(app_cfg['render_hz'])))
     app_cfg['trail_max_samples'] = max(10, min(1000, int(app_cfg['trail_max_samples'])))

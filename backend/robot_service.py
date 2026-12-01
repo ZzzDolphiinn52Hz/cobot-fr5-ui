@@ -224,9 +224,9 @@ class RobotService:
 
     # -------------------- Phase 3.1 / 3.2 Motion Orchestration --------------------
 
-    def _fresh_status_for_motion(self) -> dict:
+    def _fresh_status_for_motion(self, *, fast: bool = False) -> dict:
         try:
-            return self._read_status(allow_cached=True, fast=False)
+            return self._read_status(allow_cached=True, fast=fast)
         except Exception:
             if self._last_status is not None:
                 snap = self._last_status.copy()
@@ -237,22 +237,22 @@ class RobotService:
 
     def get_motion_capabilities(self) -> dict:
         with self.lock:
-            snap = self._fresh_status_for_motion()
+            snap = self._fresh_status_for_motion(fast=True)
             return self.motion_manager.get_capabilities(snap).model_dump()
 
     def get_motion_status(self) -> dict:
         with self.lock:
-            snap = self._fresh_status_for_motion()
+            snap = self._fresh_status_for_motion(fast=True)
             return self.motion_manager.get_status(snap)
 
     def list_motion_commands(self) -> list[dict]:
         with self.lock:
-            snap = self._fresh_status_for_motion()
+            snap = self._fresh_status_for_motion(fast=True)
             return self.motion_manager.list_commands(snap)
 
     def get_motion_command(self, command_id: str) -> dict:
         with self.lock:
-            snap = self._fresh_status_for_motion()
+            snap = self._fresh_status_for_motion(fast=True)
             return self.motion_manager.get_command(command_id, snap)
 
     def settle_unverified_gripper(self, command_id: str) -> dict:

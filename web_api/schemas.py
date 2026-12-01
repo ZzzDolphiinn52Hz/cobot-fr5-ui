@@ -85,6 +85,7 @@ class RobotStatusResponse(BaseModel):
     controller_freshness: str
     end_to_end_latency: str
     telemetry_source: str | None = None
+    controller_frame: int | None = None
     read_duration_ms: float | None = None
     sample_rate_hz: float | None = None
     skipped_polls: int = 0

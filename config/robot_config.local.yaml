@@ -11,6 +11,7 @@ mock:
 app:
   request_ttl_sec: 60
   bridge_port: 8765
+  telemetry_hz: 25
 read_only: false
 motion:
   physical_movej_enabled: true

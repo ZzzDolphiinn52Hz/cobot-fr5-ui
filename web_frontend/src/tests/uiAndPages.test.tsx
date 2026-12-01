@@ -125,11 +125,8 @@ describe('Industrial HMI Components & Safety-Locked Pages', () => {
     expect(screen.getAllByText(/FAIRINO — READ ONLY/i).length).toBeGreaterThanOrEqual(1);
     expect(screen.getByRole('button', { name: /Request Supervised MoveJ/i })).toBeDisabled();
     expect(screen.getByText(/Physical MoveJ is disabled in the local configuration/i)).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('tab', { name: /Jog joint/i }));
-    expect(screen.getByRole('button', { name: /Jog J1 plus/i })).toBeDisabled();
+    expect(screen.queryByRole('tab', { name: /Jog joint/i })).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: /Software Stop \(Locked\)/i })).toBeDisabled();
-    expect(screen.getByRole('button', { name: /Enable Servo/i })).toBeDisabled();
-    expect(screen.getByRole('button', { name: /Cartesian MoveL/i })).toBeDisabled();
     expect(screen.getByRole('button', { name: /Run Stationary Verification/i })).toBeEnabled();
 
     rerender(<Gripper />);
@@ -150,12 +147,8 @@ describe('Industrial HMI Components & Safety-Locked Pages', () => {
     fireEvent.change(j1Slider, { target: { value: '25' } });
     expect(screen.getByRole('spinbutton', { name: /Target J1/i })).toHaveValue(25);
     expect(useUiStore.getState().ghostJointsDeg?.[0]).toBe(25);
-
-    fireEvent.click(screen.getByRole('tab', { name: /Jog joint/i }));
-    expect(screen.getByRole('button', { name: /Jog J1 plus/i })).toBeEnabled();
+    expect(screen.queryByRole('tab', { name: /Jog joint/i })).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: /Mock Stop/i })).toBeEnabled();
-    expect(screen.getByRole('button', { name: /Enable Servo/i })).toBeDisabled();
-    expect(screen.getByRole('button', { name: /Cartesian MoveL/i })).toBeDisabled();
   });
 
   it('reviews pending MCP steps and previews them without dispatching', async () => {
@@ -402,5 +395,30 @@ describe('Industrial HMI Components & Safety-Locked Pages', () => {
     );
     expect(screen.getByTestId('mock-robot-scene')).toBe(firstSceneNode);
     expect(firstSceneNode.parentElement).toHaveClass('hidden');
+  });
+
+  it('surfaces errors into the global floating alert store and renders fallback alert when 3D view is hidden', () => {
+    const telemetry = {
+      connectRobot: vi.fn().mockResolvedValue(undefined),
+      disconnectRobot: vi.fn().mockResolvedValue(undefined),
+      refreshStatus: vi.fn().mockResolvedValue(undefined),
+      actionBusy: false,
+      actionError: 'Connection refused by FR5 controller',
+      performance: null,
+    };
+
+    render(
+      <MemoryRouter>
+        <AppShell pageTitle="Settings" telemetry={telemetry} showDigitalTwin={false}>
+          <div>Settings Full Pane</div>
+        </AppShell>
+      </MemoryRouter>,
+    );
+
+    expect(useUiStore.getState().errorAlert?.message).toBe('Connection refused by FR5 controller');
+    expect(screen.getByRole('alert')).toHaveTextContent('Connection refused by FR5 controller');
+    fireEvent.click(screen.getByRole('button', { name: /Dismiss error alert/i }));
+    expect(useUiStore.getState().errorAlert).toBeNull();
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
   });
 });

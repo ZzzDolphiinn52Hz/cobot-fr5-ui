@@ -1,5 +1,5 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import React, { useCallback, useEffect, useRef, useState } from "react";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   Bot,
   CheckCircle2,
@@ -16,23 +16,29 @@ import {
   User,
   Wrench,
   X,
-} from 'lucide-react';
-import { robotApi } from '../services/robotApi';
-import { stopFeedback } from '../services/stopFeedback';
-import { useRobotStore } from '../stores/robotStore';
-import { useUiStore } from '../stores/uiStore';
-import type { AIProposedPlan, AIProviderType, AIToolCallLog, ActionStep } from '../types/robot';
+} from "lucide-react";
+import { robotApi } from "../services/robotApi";
+import { stopFeedback } from "../services/stopFeedback";
+import { useRobotStore } from "../stores/robotStore";
+import { useUiStore } from "../stores/uiStore";
+import type {
+  AIProposedPlan,
+  AIProviderType,
+  AIToolCallLog,
+  ActionStep,
+} from "../types/robot";
 
 interface ChatBubble {
   id: string;
-  role: 'user' | 'assistant';
+  role: "user" | "assistant";
   content: string;
   toolCalls?: AIToolCallLog[];
   proposedPlan?: AIProposedPlan | null;
   error?: boolean;
 }
 
-const easeInOutCubic = (t: number) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
+const easeInOutCubic = (t: number) =>
+  t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
 
 const formatGripperLabel = (posPct: number) => {
   if (posPct <= 5) return `Open (${posPct}%)`;
@@ -41,11 +47,11 @@ const formatGripperLabel = (posPct: number) => {
 };
 
 const QUICK_PROMPTS = [
-  'Kiểm tra trạng thái robot',
-  'Đọc cảm biến lực 6 trục',
-  'Liệt kê Teach Points & Teach Actions',
-  'Mở kẹp gripper 0%',
-  'Đóng kẹp gripper 100%',
+  "Kiểm tra trạng thái robot",
+  "Đọc cảm biến lực 6 trục",
+  "Liệt kê Teach Points & Teach Actions",
+  "Mở kẹp gripper 0%",
+  "Đóng kẹp gripper 100%",
 ];
 
 export const AIMCP: React.FC = () => {
@@ -54,68 +60,78 @@ export const AIMCP: React.FC = () => {
   const connected = Boolean(status?.connected);
 
   // Provider setup state
-  const [provider, setProvider] = useState<AIProviderType>('gemini');
-  const [model, setModel] = useState('gemini-3.5-flash-lite');
-  const [baseUrl, setBaseUrl] = useState('');
-  const [apiKeyInput, setApiKeyInput] = useState('');
-  const [proxyUrl, setProxyUrl] = useState('');
+  const [provider, setProvider] = useState<AIProviderType>("gemini");
+  const [model, setModel] = useState("gemini-3.5-flash-lite");
+  const [baseUrl, setBaseUrl] = useState("");
+  const [apiKeyInput, setApiKeyInput] = useState("");
+  const [proxyUrl, setProxyUrl] = useState("");
   const [useOsTrust, setUseOsTrust] = useState(true);
-  const [activeDrawer, setActiveDrawer] = useState<'provider' | 'mcp' | null>(null);
-  const [configMsg, setConfigMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  const [activeDrawer, setActiveDrawer] = useState<"provider" | "mcp" | null>(
+    null,
+  );
+  const [configMsg, setConfigMsg] = useState<{
+    ok: boolean;
+    text: string;
+  } | null>(null);
 
   // Chat state
   const [input, setInput] = useState(() => {
-    if (typeof window === 'undefined') return '';
-    return new URLSearchParams(window.location.search).get('q') ?? '';
+    if (typeof window === "undefined") return "";
+    return new URLSearchParams(window.location.search).get("q") ?? "";
   });
   const [messages, setMessages] = useState<ChatBubble[]>([
     {
-      id: 'welcome',
-      role: 'assistant',
+      id: "welcome",
+      role: "assistant",
       content:
-        'Xin chào! Tôi là trợ lý AI MCP cho robot FAIRINO FR5. Bạn có thể hỏi trạng thái robot, đọc cảm biến lực 6 trục, hoặc yêu cầu ghép chuỗi từ Teach Points / Teach Actions.\nXem kế hoạch bằng **Simulate 3D** trước khi quyết định **Approve & Run**.',
+        "Xin chào! Tôi là trợ lý AI MCP cho robot FAIRINO FR5. Bạn có thể hỏi trạng thái robot, đọc cảm biến lực 6 trục, hoặc yêu cầu ghép chuỗi từ Teach Points / Teach Actions.\nXem kế hoạch bằng **Simulate 3D** trước khi quyết định **Approve & Run**.",
     },
   ]);
-  const [execFeedback, setExecFeedback] = useState<{ ok: boolean; text: string } | null>(null);
+  const [execFeedback, setExecFeedback] = useState<{
+    ok: boolean;
+    text: string;
+  } | null>(null);
   const chatEndRef = useRef<HTMLDivElement | null>(null);
 
   // 3D Simulation state (pure visual ghost preview, zero robot commands)
   const [simRunning, setSimRunning] = useState(false);
   const [simGhostJoints, setSimGhostJoints] = useState<number[] | null>(null);
   const [simGripperPct, setSimGripperPct] = useState<number | null>(null);
-  const [simStatusText, setSimStatusText] = useState('');
+  const [simStatusText, setSimStatusText] = useState("");
   const simCancelRef = useRef(false);
   const simRafRef = useRef<number | null>(null);
 
   const aiConfigQuery = useQuery({
-    queryKey: ['ai-config'],
+    queryKey: ["ai-config"],
     queryFn: robotApi.getAiConfig,
     refetchOnWindowFocus: false,
   });
 
   const motionStatusQuery = useQuery({
-    queryKey: ['motion-status'],
+    queryKey: ["motion-status"],
     queryFn: robotApi.getMotionStatus,
     refetchInterval: 2500,
   });
 
   const runnerQuery = useQuery({
-    queryKey: ['action-runner-status'],
+    queryKey: ["action-runner-status"],
     queryFn: robotApi.getActionRunnerStatus,
     refetchInterval: 600,
   });
 
   const mcpPlansQuery = useQuery({
-    queryKey: ['mcp-pending-plans'],
+    queryKey: ["mcp-pending-plans"],
     queryFn: robotApi.listMcpPlans,
     refetchInterval: 2500,
   });
-  const mcpMessages: ChatBubble[] = (mcpPlansQuery.data?.plans ?? []).map((plan) => ({
-    id: plan.plan_id,
-    role: 'assistant',
-    content: 'External MCP đang chờ người vận hành phê duyệt.',
-    proposedPlan: plan,
-  }));
+  const mcpMessages: ChatBubble[] = (mcpPlansQuery.data?.plans ?? []).map(
+    (plan) => ({
+      id: plan.plan_id,
+      role: "assistant",
+      content: "External MCP đang chờ người vận hành phê duyệt.",
+      proposedPlan: plan,
+    }),
+  );
 
   useEffect(() => {
     const cfg = aiConfigQuery.data?.config;
@@ -125,15 +141,15 @@ export const AIMCP: React.FC = () => {
     setBaseUrl(cfg.base_url);
     setProxyUrl(cfg.proxy_url);
     setUseOsTrust(cfg.use_os_trust);
-    if (cfg.provider === 'devmate' && !cfg.connection?.verified) {
-      setActiveDrawer('provider');
-    } else if (cfg.ready && cfg.provider !== 'devmate') {
-      setActiveDrawer((cur) => (cur === 'provider' ? null : cur));
+    if (cfg.provider === "devmate" && !cfg.connection?.verified) {
+      setActiveDrawer("provider");
+    } else if (cfg.ready && cfg.provider !== "devmate") {
+      setActiveDrawer((cur) => (cur === "provider" ? null : cur));
     }
   }, [aiConfigQuery.data]);
 
   useEffect(() => {
-    chatEndRef.current?.scrollIntoView?.({ behavior: 'smooth' });
+    chatEndRef.current?.scrollIntoView?.({ behavior: "smooth" });
   }, [messages]);
 
   const stopSimulation = useCallback(() => {
@@ -145,7 +161,7 @@ export const AIMCP: React.FC = () => {
     setSimRunning(false);
     setSimGhostJoints(null);
     setSimGripperPct(null);
-    setSimStatusText('');
+    setSimStatusText("");
   }, []);
 
   useEffect(() => {
@@ -162,7 +178,9 @@ export const AIMCP: React.FC = () => {
       simCancelRef.current = false;
       setSimRunning(true);
 
-      const firstPose = stepsToSim.find((s) => s.type === 'move_j' && s.joints_deg?.length === 6)?.joints_deg;
+      const firstPose = stepsToSim.find(
+        (s) => s.type === "move_j" && s.joints_deg?.length === 6,
+      )?.joints_deg;
       let currentPose =
         connected && status?.joints_deg?.length === 6
           ? [...status.joints_deg]
@@ -176,19 +194,29 @@ export const AIMCP: React.FC = () => {
       const runNext = () => {
         if (simCancelRef.current) return;
         if (stepIdx >= stepsToSim.length) {
-          setSimStatusText('Đã phát xong preview 3D. Preview chưa đánh giá va chạm, vùng làm việc hoặc quỹ đạo thực.');
+          setSimStatusText(
+            "Đã phát xong preview 3D. Preview chưa đánh giá va chạm, vùng làm việc hoặc quỹ đạo thực.",
+          );
           setSimRunning(false);
           return;
         }
         const step = stepsToSim[stepIdx];
-        if (step.type === 'move_j' && step.joints_deg?.length === 6) {
+        if (step.type === "move_j" && step.joints_deg?.length === 6) {
           const fromJ = [...currentPose];
           const toJ = [...step.joints_deg];
-          const maxDelta = Math.max(...fromJ.map((v, i) => Math.abs(toJ[i] - v)), 1);
+          const maxDelta = Math.max(
+            ...fromJ.map((v, i) => Math.abs(toJ[i] - v)),
+            1,
+          );
           const spd = Math.max(5, Math.min(100, step.speed_pct ?? 30));
-          const durMs = Math.max(500, Math.min(3200, (maxDelta / (spd * 1.4)) * 1000));
+          const durMs = Math.max(
+            500,
+            Math.min(3200, (maxDelta / (spd * 1.4)) * 1000),
+          );
           const t0 = performance.now();
-          setSimStatusText(`Sim ${stepIdx + 1}/${stepsToSim.length}: MoveJ → ${step.label} (${spd}%)`);
+          setSimStatusText(
+            `Sim ${stepIdx + 1}/${stepsToSim.length}: MoveJ → ${step.label} (${spd}%)`,
+          );
           const tick = (now: number) => {
             if (simCancelRef.current) return;
             const raw = Math.min(1, (now - t0) / durMs);
@@ -206,10 +234,12 @@ export const AIMCP: React.FC = () => {
           return;
         }
 
-        if (step.type === 'gripper') {
+        if (step.type === "gripper") {
           const pos = step.gripper_pos_pct ?? 0;
           setSimGripperPct(pos);
-          setSimStatusText(`Sim ${stepIdx + 1}/${stepsToSim.length}: Gripper ID ${step.gripper_index ?? 2} → ${formatGripperLabel(pos)}`);
+          setSimStatusText(
+            `Sim ${stepIdx + 1}/${stepsToSim.length}: Gripper ID ${step.gripper_index ?? 2} → ${formatGripperLabel(pos)}`,
+          );
           const t0 = performance.now();
           const tick = (now: number) => {
             if (simCancelRef.current) return;
@@ -225,7 +255,9 @@ export const AIMCP: React.FC = () => {
         }
 
         const waitSec = Math.max(0.1, step.wait_sec ?? 0.5);
-        setSimStatusText(`Sim ${stepIdx + 1}/${stepsToSim.length}: Wait ${waitSec.toFixed(1)}s`);
+        setSimStatusText(
+          `Sim ${stepIdx + 1}/${stepsToSim.length}: Wait ${waitSec.toFixed(1)}s`,
+        );
         const t0 = performance.now();
         const durMs = Math.min(waitSec * 1000, 3500);
         const tick = (now: number) => {
@@ -257,37 +289,41 @@ export const AIMCP: React.FC = () => {
         use_os_trust: useOsTrust,
       }),
     onSuccess: (res) => {
-      queryClient.setQueryData(['ai-config'], res);
-      setApiKeyInput('');
+      queryClient.setQueryData(["ai-config"], res);
+      setApiKeyInput("");
       setConfigMsg({
         ok: true,
         text: `Đã lưu cấu hình (${res.config.provider} · ${res.config.model}).`,
       });
-      if (res.config.ready && res.config.provider !== 'devmate') setActiveDrawer(null);
+      if (res.config.ready && res.config.provider !== "devmate")
+        setActiveDrawer(null);
     },
     onError: (err: unknown) => {
-      setConfigMsg({ ok: false, text: err instanceof Error ? err.message : 'Lưu cấu hình thất bại.' });
+      setConfigMsg({
+        ok: false,
+        text: err instanceof Error ? err.message : "Lưu cấu hình thất bại.",
+      });
     },
   });
 
   const testConnectionMutation = useMutation({
     mutationFn: robotApi.testAiConnection,
     onMutate: () => setConfigMsg(null),
-    onSuccess: (res) => queryClient.setQueryData(['ai-config'], res),
+    onSuccess: (res) => queryClient.setQueryData(["ai-config"], res),
     onError: (err: Error) => setConfigMsg({ ok: false, text: err.message }),
   });
 
   const chatMutation = useMutation({
     mutationFn: (text: string) => {
       // Only send completed user->assistant pairs (drop unanswered/failed turns so an old error never poisons new prompts)
-      const validMsgs = messages.filter((m) => m.id !== 'welcome');
-      const pairs: Array<{ role: 'user' | 'assistant'; content: string }> = [];
+      const validMsgs = messages.filter((m) => m.id !== "welcome");
+      const pairs: Array<{ role: "user" | "assistant"; content: string }> = [];
       for (let i = 0; i < validMsgs.length - 1; i += 1) {
         const cur = validMsgs[i];
         const nxt = validMsgs[i + 1];
-        if (cur.role === 'user' && nxt.role === 'assistant' && !nxt.error) {
-          pairs.push({ role: 'user', content: cur.content });
-          pairs.push({ role: 'assistant', content: nxt.content });
+        if (cur.role === "user" && nxt.role === "assistant" && !nxt.error) {
+          pairs.push({ role: "user", content: cur.content });
+          pairs.push({ role: "assistant", content: nxt.content });
           i += 1;
         }
       }
@@ -298,7 +334,7 @@ export const AIMCP: React.FC = () => {
         ...prev,
         {
           id: `ai_${Date.now()}`,
-          role: 'assistant',
+          role: "assistant",
           content: res.reply,
           toolCalls: res.tool_calls,
           proposedPlan: res.proposed_plan,
@@ -306,12 +342,14 @@ export const AIMCP: React.FC = () => {
       ]);
     },
     onError: (err: unknown) => {
+      const errMsg = err instanceof Error ? err.message : "Gọi AI thất bại.";
+      useUiStore.getState().showErrorAlert(errMsg);
       setMessages((prev) => [
         ...prev,
         {
           id: `err_${Date.now()}`,
-          role: 'assistant',
-          content: err instanceof Error ? err.message : 'Gọi AI thất bại.',
+          role: "assistant",
+          content: errMsg,
           error: true,
         },
       ]);
@@ -322,12 +360,19 @@ export const AIMCP: React.FC = () => {
     mutationFn: (plan: AIProposedPlan) => robotApi.executeAiPlan(plan.plan_id),
     onSuccess: (_, plan) => {
       stopSimulation();
-      queryClient.invalidateQueries({ queryKey: ['action-runner-status'] });
-      queryClient.invalidateQueries({ queryKey: ['mcp-pending-plans'] });
-      setExecFeedback({ ok: true, text: `Đã duyệt & đang chạy "${plan.name}" trên robot!` });
+      queryClient.invalidateQueries({ queryKey: ["action-runner-status"] });
+      queryClient.invalidateQueries({ queryKey: ["mcp-pending-plans"] });
+      setExecFeedback({
+        ok: true,
+        text: `Đã duyệt & đang chạy "${plan.name}" trên robot!`,
+      });
     },
     onError: (err: unknown) => {
-      setExecFeedback({ ok: false, text: err instanceof Error ? err.message : 'Không thể thực thi kế hoạch.' });
+      setExecFeedback({
+        ok: false,
+        text:
+          err instanceof Error ? err.message : "Không thể thực thi kế hoạch.",
+      });
     },
   });
 
@@ -335,9 +380,12 @@ export const AIMCP: React.FC = () => {
     mutationFn: () => robotApi.stopAction(),
     onSuccess: ({ runner }) => {
       stopSimulation();
-      queryClient.invalidateQueries({ queryKey: ['action-runner-status'] });
-      queryClient.invalidateQueries({ queryKey: ['mcp-pending-plans'] });
-      setExecFeedback({ ok: runner.stop_outcome !== 'unknown', text: stopFeedback[runner.stop_outcome] });
+      queryClient.invalidateQueries({ queryKey: ["action-runner-status"] });
+      queryClient.invalidateQueries({ queryKey: ["mcp-pending-plans"] });
+      setExecFeedback({
+        ok: runner.stop_outcome !== "unknown",
+        text: stopFeedback[runner.stop_outcome],
+      });
     },
     onError: (err) => setExecFeedback({ ok: false, text: err.message }),
   });
@@ -345,72 +393,104 @@ export const AIMCP: React.FC = () => {
   const handleSend = (textOverride?: string) => {
     const clean = (textOverride ?? input).trim();
     if (!clean || chatMutation.isPending) return;
-    setMessages((prev) => [...prev, { id: `u_${Date.now()}`, role: 'user', content: clean }]);
-    setInput('');
+    setMessages((prev) => [
+      ...prev,
+      { id: `u_${Date.now()}`, role: "user", content: clean },
+    ]);
+    setInput("");
     chatMutation.mutate(clean);
   };
 
   const applyProviderPreset = (next: AIProviderType) => {
     if (next === provider) return;
     setProvider(next);
-    setApiKeyInput('');
+    setApiKeyInput("");
     setConfigMsg(null);
     const saved = aiConfigQuery.data?.config;
     if (saved?.provider === next) {
       setModel(saved.model);
       setBaseUrl(saved.base_url);
-    } else if (next === 'devmate') {
-      setModel('claude-haiku-5-5');
-      setBaseUrl('https://devmate.bosch.com/api/v3');
-    } else if (next === 'gemini') {
-      setModel('gemini-3.5-flash-lite');
-      setBaseUrl('');
-    } else if (next === 'openai_compatible') {
-      setModel('qwen2.5:7b');
-      setBaseUrl('http://localhost:11434/v1');
+    } else if (next === "devmate") {
+      setModel("claude-haiku-5-5");
+      setBaseUrl("https://devmate.bosch.com/api/v3");
+    } else if (next === "gemini") {
+      setModel("gemini-3.5-flash-lite");
+      setBaseUrl("");
+    } else if (next === "openai_compatible") {
+      setModel("qwen2.5:7b");
+      setBaseUrl("http://localhost:11434/v1");
     } else {
-      setModel('offline-demo');
-      setBaseUrl('');
+      setModel("offline-demo");
+      setBaseUrl("");
     }
   };
 
   const capabilities = motionStatusQuery.data?.capabilities;
-  const isMock = capabilities?.driver === 'mock';
+  const isMock = capabilities?.driver === "mock";
   const canExecute = isMock || Boolean(capabilities?.physical_motion_enabled);
   const runner = runnerQuery.data?.runner;
   const aiCfg = aiConfigQuery.data?.config;
-  const isDevmate = provider === 'devmate';
-  const hasSavedKey = aiCfg?.provider === provider && aiCfg.has_api_key
-    && (provider === 'gemini' || aiCfg.base_url === baseUrl.trim());
-  const configDirty = !aiCfg || provider !== aiCfg.provider || model.trim() !== aiCfg.model
-    || baseUrl.trim() !== aiCfg.base_url || Boolean(apiKeyInput.trim())
-    || (isDevmate && (proxyUrl.trim() !== aiCfg.proxy_url || useOsTrust !== aiCfg.use_os_trust));
+  const isDevmate = provider === "devmate";
+  const hasSavedKey =
+    aiCfg?.provider === provider &&
+    aiCfg.has_api_key &&
+    (provider === "gemini" || aiCfg.base_url === baseUrl.trim());
+  const configDirty =
+    !aiCfg ||
+    provider !== aiCfg.provider ||
+    model.trim() !== aiCfg.model ||
+    baseUrl.trim() !== aiCfg.base_url ||
+    Boolean(apiKeyInput.trim()) ||
+    (isDevmate &&
+      (proxyUrl.trim() !== aiCfg.proxy_url ||
+        useOsTrust !== aiCfg.use_os_trust));
   const connection = isDevmate && !configDirty ? aiCfg.connection : null;
-  const configBusy = saveConfigMutation.isPending || testConnectionMutation.isPending;
-  const providerReady = isDevmate ? connection?.verified : !configDirty && aiCfg?.ready;
+  const configBusy =
+    saveConfigMutation.isPending || testConnectionMutation.isPending;
+  const providerReady = isDevmate
+    ? connection?.verified
+    : !configDirty && aiCfg?.ready;
 
   const setGhostJointsDeg = useUiStore((s) => s.setGhostJointsDeg);
+  const showErrorAlert = useUiStore((s) => s.showErrorAlert);
+  const lastRunnerFailRef = useRef<string | null>(null);
   useEffect(() => {
     setGhostJointsDeg(simGhostJoints);
   }, [simGhostJoints, setGhostJointsDeg]);
   useEffect(() => () => setGhostJointsDeg(null), [setGhostJointsDeg]);
+  useEffect(() => {
+    if (execFeedback && !execFeedback.ok) showErrorAlert(execFeedback.text);
+  }, [execFeedback, showErrorAlert]);
+  useEffect(() => {
+    if (configMsg && !configMsg.ok) showErrorAlert(configMsg.text);
+  }, [configMsg, showErrorAlert]);
+  useEffect(() => {
+    if (runner?.state === "failed" && runner.message) {
+      if (runner.message !== lastRunnerFailRef.current) {
+        lastRunnerFailRef.current = runner.message;
+        showErrorAlert(runner.message);
+      }
+    } else if (runner?.state && runner.state !== "failed") {
+      lastRunnerFailRef.current = null;
+    }
+  }, [runner?.state, runner?.message, showErrorAlert]);
 
   const providerLabel =
-    provider === 'devmate'
-      ? 'Bosch Devmate'
-      : provider === 'gemini'
-        ? 'Gemini'
-        : provider === 'openai_compatible'
-          ? 'Ollama / OpenAI'
-          : 'Offline Demo';
+    provider === "devmate"
+      ? "Bosch Devmate"
+      : provider === "gemini"
+        ? "Gemini"
+        : provider === "openai_compatible"
+          ? "Ollama / OpenAI"
+          : "Offline Demo";
 
   const statusLabel = isDevmate
     ? connection?.verified
-      ? 'Devmate verified'
-      : 'Devmate unverified'
+      ? "Devmate verified"
+      : "Devmate unverified"
     : providerReady
-      ? 'Ready'
-      : 'API Setup';
+      ? "Ready"
+      : "API Setup";
 
   const toolList = aiCfg?.tools ?? [];
 
@@ -424,15 +504,14 @@ export const AIMCP: React.FC = () => {
           </div>
           <div>
             <div className="flex items-center gap-2">
-              <h2 className="text-sm font-bold text-[#0F172A]">TeleKin AI / MCP Copilot</h2>
+              <h2 className="text-sm font-bold text-[#0F172A]">
+                TeleKin AI / MCP Copilot
+              </h2>
               <span className="hidden items-center gap-1 rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] font-semibold text-emerald-700 sm:inline-flex">
                 <ShieldCheck className="h-3 w-3" />
                 Human-in-the-loop
               </span>
             </div>
-            <p className="text-[11px] text-[#64748B]">
-              Xem kế hoạch AI hoặc MCP bằng Simulate 3D trước khi quyết định Approve &amp; Run.
-            </p>
           </div>
         </div>
 
@@ -479,7 +558,7 @@ export const AIMCP: React.FC = () => {
       {(simRunning || simStatusText) && (
         <div className="mx-4 mt-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-teal-200 bg-teal-50 px-3.5 py-2 text-xs">
           <div className="flex items-center gap-2 font-semibold text-[#0D9488]">
-            <Eye className={`h-4 w-4 ${simRunning ? 'animate-pulse' : ''}`} />
+            <Eye className={`h-4 w-4 ${simRunning ? "animate-pulse" : ""}`} />
             <span>{simStatusText}</span>
           </div>
           <div className="flex items-center gap-2">
@@ -493,7 +572,7 @@ export const AIMCP: React.FC = () => {
               onClick={stopSimulation}
               className="rounded-md border border-slate-300 bg-white px-2 py-0.5 text-[11px] font-semibold text-[#475569] hover:bg-slate-50"
             >
-              {simRunning ? 'Stop Sim' : 'Clear'}
+              {simRunning ? "Stop Sim" : "Clear"}
             </button>
           </div>
         </div>
@@ -502,13 +581,12 @@ export const AIMCP: React.FC = () => {
       {/* Execution feedback banner */}
       {(execFeedback || (runner && runner.running)) && (
         <div
-          className={`mx-4 mt-3 flex items-center justify-between rounded-lg border px-3 py-2 text-xs font-semibold ${
-            runner?.running
-              ? 'border-emerald-200 bg-emerald-50 text-emerald-800'
-              : execFeedback?.ok
-                ? 'border-teal-200 bg-teal-50 text-[#0D9488]'
-                : 'border-rose-200 bg-rose-50 text-rose-700'
-          }`}
+          className={`mx-4 mt-3 flex items-center justify-between rounded-lg border px-3 py-2 text-xs font-semibold ${runner?.running
+            ? "border-emerald-200 bg-emerald-50 text-emerald-800"
+            : execFeedback?.ok
+              ? "border-teal-200 bg-teal-50 text-[#0D9488]"
+              : "border-rose-200 bg-rose-50 text-rose-700"
+            }`}
         >
           <span>{runner?.running ? runner.message : execFeedback?.text}</span>
         </div>
@@ -517,22 +595,26 @@ export const AIMCP: React.FC = () => {
       {/* Chat Messages */}
       <div className="min-h-0 flex-1 space-y-4 overflow-y-auto px-4 py-4">
         {[...messages, ...mcpMessages].map((msg) => (
-          <div key={msg.id} className={`flex gap-3 ${msg.role === 'user' ? 'justify-end' : 'justify-start'}`}>
-            {msg.role === 'assistant' && (
+          <div
+            key={msg.id}
+            className={`flex gap-3 ${msg.role === "user" ? "justify-end" : "justify-start"}`}
+          >
+            {msg.role === "assistant" && (
               <div className="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-teal-100 text-[#0D9488]">
                 <Bot className="h-4 w-4" />
               </div>
             )}
 
-            <div className={`max-w-[88%] space-y-2 ${msg.role === 'user' ? 'items-end' : 'items-start'}`}>
+            <div
+              className={`max-w-[88%] space-y-2 ${msg.role === "user" ? "items-end" : "items-start"}`}
+            >
               <div
-                className={`whitespace-pre-wrap rounded-2xl px-4 py-2.5 text-xs leading-relaxed ${
-                  msg.role === 'user'
-                    ? 'bg-[#0D9488] text-white'
-                    : msg.error
-                      ? 'border border-rose-200 bg-rose-50 text-rose-800'
-                      : 'border border-[#E2E8F0] bg-[#F8FAFC] text-[#0F172A]'
-                }`}
+                className={`whitespace-pre-wrap rounded-2xl px-4 py-2.5 text-xs leading-relaxed ${msg.role === "user"
+                  ? "bg-[#0D9488] text-white"
+                  : msg.error
+                    ? "border border-rose-200 bg-rose-50 text-rose-800"
+                    : "border border-[#E2E8F0] bg-[#F8FAFC] text-[#0F172A]"
+                  }`}
               >
                 {msg.content}
               </div>
@@ -560,24 +642,43 @@ export const AIMCP: React.FC = () => {
                       <div className="text-xs font-bold text-[#0F172A]">
                         Proposed Plan: {msg.proposedPlan.name}
                       </div>
-                      <div className="text-[11px] text-[#64748B]">{msg.proposedPlan.summary}</div>
+                      <div className="text-[11px] text-[#64748B]">
+                        {msg.proposedPlan.summary}
+                      </div>
                     </div>
                     <span className="rounded-full bg-teal-50 px-2 py-0.5 text-[10px] font-bold text-[#0D9488]">
-                      {msg.proposedPlan.steps.length} steps · {msg.proposedPlan.loop_count || '∞'} vòng
+                      {msg.proposedPlan.steps.length} steps ·{" "}
+                      {msg.proposedPlan.loop_count || "∞"} vòng
                     </span>
                   </div>
 
                   <div className="space-y-1 rounded-lg bg-[#F8FAFC] p-2 text-[11px]">
                     {msg.proposedPlan.steps.map((st, idx) => (
-                      <div key={`${msg.id}_st_${idx}`} className="flex items-center justify-between text-[#334155]">
+                      <div
+                        key={`${msg.id}_st_${idx}`}
+                        className="flex items-center justify-between text-[#334155]"
+                      >
                         <span>
-                          <strong className="text-[#0D9488]">{idx + 1}.</strong>{' '}
-                          <span className="font-semibold uppercase text-[10px] text-[#64748B]">{st.type}</span> —{' '}
-                          {st.label}
+                          <strong className="text-[#0D9488]">{idx + 1}.</strong>{" "}
+                          <span className="font-semibold uppercase text-[10px] text-[#64748B]">
+                            {st.type}
+                          </span>{" "}
+                          — {st.label}
                         </span>
-                        {st.type === 'move_j' && <span className="text-[#64748B]">{st.joints_deg?.join(', ')}° · {st.speed_pct}%</span>}
-                        {st.type === 'gripper' && <span className="text-[#64748B]">ID {st.gripper_index} · Vị trí {st.gripper_pos_pct}% · Lực {st.gripper_force_pct}%</span>}
-                        {st.type === 'wait' && <span className="text-[#64748B]">{st.wait_sec}s</span>}
+                        {st.type === "move_j" && (
+                          <span className="text-[#64748B]">
+                            {st.joints_deg?.join(", ")}° · {st.speed_pct}%
+                          </span>
+                        )}
+                        {st.type === "gripper" && (
+                          <span className="text-[#64748B]">
+                            ID {st.gripper_index} · Vị trí {st.gripper_pos_pct}%
+                            · Lực {st.gripper_force_pct}%
+                          </span>
+                        )}
+                        {st.type === "wait" && (
+                          <span className="text-[#64748B]">{st.wait_sec}s</span>
+                        )}
                       </div>
                     ))}
                   </div>
@@ -594,8 +695,15 @@ export const AIMCP: React.FC = () => {
 
                     <button
                       type="button"
-                      disabled={!connected || !canExecute || Boolean(runner?.running) || executePlanMutation.isPending}
-                      onClick={() => executePlanMutation.mutate(msg.proposedPlan!)}
+                      disabled={
+                        !connected ||
+                        !canExecute ||
+                        Boolean(runner?.running) ||
+                        executePlanMutation.isPending
+                      }
+                      onClick={() =>
+                        executePlanMutation.mutate(msg.proposedPlan!)
+                      }
                       className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-bold text-white hover:bg-emerald-700 disabled:opacity-45"
                     >
                       <Play className="h-3.5 w-3.5" />
@@ -606,7 +714,7 @@ export const AIMCP: React.FC = () => {
               )}
             </div>
 
-            {msg.role === 'user' && (
+            {msg.role === "user" && (
               <div className="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-slate-200 text-[#0F172A]">
                 <User className="h-4 w-4" />
               </div>
@@ -626,12 +734,14 @@ export const AIMCP: React.FC = () => {
       {/* Codex / Claude Code Style Integrated Composer + Upward Popovers */}
       <div className="relative border-t border-[#E2E8F0] bg-[#FAFBFD] p-3">
         {/* Popover 1: AI Provider & API Key Setup */}
-        {activeDrawer === 'provider' && (
+        {activeDrawer === "provider" && (
           <div className="absolute bottom-full left-3 right-3 z-20 mb-2 max-h-[420px] overflow-y-auto rounded-xl border border-[#CBD5E1] bg-white p-4 shadow-lg">
             <div className="mb-3 flex items-center justify-between">
               <div className="flex items-center gap-2">
                 <Settings2 className="h-4 w-4 text-[#0D9488]" />
-                <span className="text-xs font-bold text-[#0F172A]">AI Provider &amp; API Key Setup</span>
+                <span className="text-xs font-bold text-[#0F172A]">
+                  AI Provider &amp; API Key Setup
+                </span>
               </div>
               <button
                 type="button"
@@ -646,10 +756,13 @@ export const AIMCP: React.FC = () => {
             <div className="space-y-3 text-xs">
               <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-4">
                 {[
-                  { id: 'devmate' as const, label: 'Bosch Devmate' },
-                  { id: 'gemini' as const, label: 'Gemini' },
-                  { id: 'openai_compatible' as const, label: 'Ollama / OpenAI' },
-                  { id: 'local_demo' as const, label: 'Offline Demo' },
+                  { id: "devmate" as const, label: "Bosch Devmate" },
+                  { id: "gemini" as const, label: "Gemini" },
+                  {
+                    id: "openai_compatible" as const,
+                    label: "Ollama / OpenAI",
+                  },
+                  { id: "local_demo" as const, label: "Offline Demo" },
                 ].map((opt) => (
                   <button
                     key={opt.id}
@@ -657,22 +770,23 @@ export const AIMCP: React.FC = () => {
                     onClick={() => applyProviderPreset(opt.id)}
                     disabled={configBusy}
                     aria-pressed={provider === opt.id}
-                    className={`rounded-lg border px-2 py-2 text-[11px] font-bold transition-colors ${
-                      provider === opt.id
-                        ? 'border-[#0D9488] bg-[#0D9488] text-white'
-                        : 'border-[#E2E8F0] bg-white text-[#475569] hover:bg-[#F8FAFC]'
-                    }`}
+                    className={`rounded-lg border px-2 py-2 text-[11px] font-bold transition-colors ${provider === opt.id
+                      ? "border-[#0D9488] bg-[#0D9488] text-white"
+                      : "border-[#E2E8F0] bg-white text-[#475569] hover:bg-[#F8FAFC]"
+                      }`}
                   >
                     {opt.label}
                   </button>
                 ))}
               </div>
 
-              {provider !== 'local_demo' && (
+              {provider !== "local_demo" && (
                 <>
                   <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
                     <label className="space-y-1">
-                      <span className="font-semibold text-[#475569]">Model</span>
+                      <span className="font-semibold text-[#475569]">
+                        Model
+                      </span>
                       <input
                         type="text"
                         disabled={configBusy}
@@ -681,15 +795,21 @@ export const AIMCP: React.FC = () => {
                         className="w-full rounded-lg border border-[#CBD5E1] px-2.5 py-1.5 text-xs font-medium text-[#0F172A] focus:border-[#0D9488] focus:outline-none"
                       />
                     </label>
-                    {(isDevmate || provider === 'openai_compatible') && (
+                    {(isDevmate || provider === "openai_compatible") && (
                       <label className="space-y-1">
-                        <span className="font-semibold text-[#475569]">Base URL</span>
+                        <span className="font-semibold text-[#475569]">
+                          Base URL
+                        </span>
                         <input
                           type="text"
                           disabled={configBusy}
                           value={baseUrl}
                           onChange={(e) => setBaseUrl(e.target.value)}
-                          placeholder={isDevmate ? 'https://devmate.bosch.com/api/v3' : 'http://localhost:11434/v1'}
+                          placeholder={
+                            isDevmate
+                              ? "https://devmate.bosch.com/api/v3"
+                              : "http://localhost:11434/v1"
+                          }
                           className="w-full rounded-lg border border-[#CBD5E1] px-2.5 py-1.5 text-xs font-medium text-[#0F172A] focus:border-[#0D9488] focus:outline-none"
                         />
                       </label>
@@ -699,7 +819,9 @@ export const AIMCP: React.FC = () => {
                   {isDevmate && (
                     <div className="space-y-2.5">
                       <label className="block space-y-1">
-                        <span className="font-semibold text-[#475569]">Corporate proxy URL</span>
+                        <span className="font-semibold text-[#475569]">
+                          Corporate proxy URL
+                        </span>
                         <input
                           type="text"
                           disabled={configBusy}
@@ -725,10 +847,10 @@ export const AIMCP: React.FC = () => {
                   <label className="block space-y-1">
                     <div className="flex items-center justify-between">
                       <span className="font-semibold text-[#475569]">
-                        {isDevmate ? 'Personal Access Token' : 'API Key'}
-                        {hasSavedKey ? ' (saved)' : ''}
+                        {isDevmate ? "Personal Access Token" : "API Key"}
+                        {hasSavedKey ? " (saved)" : ""}
                       </span>
-                      {provider === 'gemini' && (
+                      {provider === "gemini" && (
                         <a
                           href="https://aistudio.google.com/apikey"
                           target="_blank"
@@ -747,8 +869,12 @@ export const AIMCP: React.FC = () => {
                       onChange={(e) => setApiKeyInput(e.target.value)}
                       placeholder={
                         hasSavedKey
-                          ? 'Leave blank to keep the saved credential'
-                          : isDevmate ? 'Devmate PAT' : provider === 'gemini' ? 'Gemini API Key' : 'Optional for Ollama local'
+                          ? "Leave blank to keep the saved credential"
+                          : isDevmate
+                            ? "Devmate PAT"
+                            : provider === "gemini"
+                              ? "Gemini API Key"
+                              : "Optional for Ollama local"
                       }
                       className="w-full rounded-lg border border-[#CBD5E1] px-2.5 py-1.5 text-xs text-[#0F172A] focus:border-[#0D9488] focus:outline-none"
                     />
@@ -758,7 +884,8 @@ export const AIMCP: React.FC = () => {
 
               <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
                 <span className="text-[11px] text-[#64748B]">
-                  Lưu tại <code>config/ai_settings.local.yaml</code> (đã gitignore).
+                  Lưu tại <code>config/ai_settings.local.yaml</code> (đã
+                  gitignore).
                 </span>
                 <div className="flex items-center gap-2">
                   {isDevmate && (
@@ -768,7 +895,9 @@ export const AIMCP: React.FC = () => {
                       onClick={() => testConnectionMutation.mutate()}
                       className="rounded-lg border border-[#0D9488] px-3 py-1.5 text-xs font-bold text-[#0D9488] disabled:opacity-50"
                     >
-                      {testConnectionMutation.isPending ? 'Testing...' : 'Test Connection'}
+                      {testConnectionMutation.isPending
+                        ? "Testing..."
+                        : "Test Connection"}
                     </button>
                   )}
                   <button
@@ -777,16 +906,23 @@ export const AIMCP: React.FC = () => {
                     onClick={() => saveConfigMutation.mutate()}
                     className="rounded-lg bg-[#0D9488] px-3.5 py-1.5 text-xs font-bold text-white hover:bg-[#0F766E] disabled:opacity-50"
                   >
-                    {saveConfigMutation.isPending ? 'Đang lưu...' : 'Save Config'}
+                    {saveConfigMutation.isPending
+                      ? "Đang lưu..."
+                      : "Save Config"}
                   </button>
                 </div>
               </div>
 
               {isDevmate && configDirty && (
-                <p className="text-[11px] text-[#64748B]">Save Config to test these settings.</p>
+                <p className="text-[11px] text-[#64748B]">
+                  Save Config to test these settings.
+                </p>
               )}
               {connection && (
-                <div role="status" className="rounded-lg border border-[#E2E8F0] px-2.5 py-1.5 text-[11px] text-[#475569]">
+                <div
+                  role="status"
+                  className="rounded-lg border border-[#E2E8F0] px-2.5 py-1.5 text-[11px] text-[#475569]"
+                >
                   <p>{connection.message}</p>
                   {connection.tool_message && <p>{connection.tool_message}</p>}
                 </div>
@@ -794,11 +930,10 @@ export const AIMCP: React.FC = () => {
 
               {configMsg && (
                 <div
-                  className={`rounded-lg border px-2.5 py-1.5 text-[11px] font-medium ${
-                    configMsg.ok
-                      ? 'border-emerald-200 bg-emerald-50 text-emerald-800'
-                      : 'border-rose-200 bg-rose-50 text-rose-700'
-                  }`}
+                  className={`rounded-lg border px-2.5 py-1.5 text-[11px] font-medium ${configMsg.ok
+                    ? "border-emerald-200 bg-emerald-50 text-emerald-800"
+                    : "border-rose-200 bg-rose-50 text-rose-700"
+                    }`}
                 >
                   {configMsg.text}
                 </div>
@@ -808,12 +943,14 @@ export const AIMCP: React.FC = () => {
         )}
 
         {/* Popover 2: MCP Tools Connected */}
-        {activeDrawer === 'mcp' && (
+        {activeDrawer === "mcp" && (
           <div className="absolute bottom-full left-3 right-3 z-20 mb-2 rounded-xl border border-[#CBD5E1] bg-white p-4 shadow-lg">
             <div className="mb-2.5 flex items-center justify-between">
               <div className="flex items-center gap-2">
                 <Cpu className="h-4 w-4 text-[#0D9488]" />
-                <span className="text-xs font-bold text-[#0F172A]">MCP Tools Connected ({toolList.length})</span>
+                <span className="text-xs font-bold text-[#0F172A]">
+                  MCP Tools Connected ({toolList.length})
+                </span>
               </div>
               <button
                 type="button"
@@ -858,12 +995,13 @@ export const AIMCP: React.FC = () => {
             <div className="flex flex-wrap items-center gap-1.5">
               <button
                 type="button"
-                onClick={() => setActiveDrawer((d) => (d === 'provider' ? null : 'provider'))}
-                className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-[11px] font-semibold transition-colors ${
-                  activeDrawer === 'provider'
-                    ? 'border-[#0D9488] bg-teal-50 text-[#0D9488]'
-                    : 'border-[#E2E8F0] bg-[#F8FAFC] text-[#334155] hover:border-[#0D9488] hover:text-[#0D9488]'
-                }`}
+                onClick={() =>
+                  setActiveDrawer((d) => (d === "provider" ? null : "provider"))
+                }
+                className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-[11px] font-semibold transition-colors ${activeDrawer === "provider"
+                  ? "border-[#0D9488] bg-teal-50 text-[#0D9488]"
+                  : "border-[#E2E8F0] bg-[#F8FAFC] text-[#334155] hover:border-[#0D9488] hover:text-[#0D9488]"
+                  }`}
               >
                 <Settings2 className="h-3.5 w-3.5 text-[#0D9488]" />
                 <span className="max-w-[160px] truncate">
@@ -874,25 +1012,31 @@ export const AIMCP: React.FC = () => {
 
               <button
                 type="button"
-                onClick={() => setActiveDrawer((d) => (d === 'provider' ? null : 'provider'))}
-                className={`inline-flex items-center gap-1 rounded-lg border px-2 py-1 text-[11px] font-bold transition-colors ${
-                  providerReady
-                    ? 'border-emerald-200 bg-emerald-50 text-emerald-700 hover:bg-emerald-100'
-                    : 'border-amber-200 bg-amber-50 text-amber-800 hover:bg-amber-100'
-                }`}
+                onClick={() =>
+                  setActiveDrawer((d) => (d === "provider" ? null : "provider"))
+                }
+                className={`inline-flex items-center gap-1 rounded-lg border px-2 py-1 text-[11px] font-bold transition-colors ${providerReady
+                  ? "border-emerald-200 bg-emerald-50 text-emerald-700 hover:bg-emerald-100"
+                  : "border-amber-200 bg-amber-50 text-amber-800 hover:bg-amber-100"
+                  }`}
               >
-                {providerReady ? <CheckCircle2 className="h-3 w-3" /> : <KeyRound className="h-3 w-3" />}
+                {providerReady ? (
+                  <CheckCircle2 className="h-3 w-3" />
+                ) : (
+                  <KeyRound className="h-3 w-3" />
+                )}
                 {statusLabel}
               </button>
 
               <button
                 type="button"
-                onClick={() => setActiveDrawer((d) => (d === 'mcp' ? null : 'mcp'))}
-                className={`inline-flex items-center gap-1 rounded-lg border px-2 py-1 text-[11px] font-semibold transition-colors ${
-                  activeDrawer === 'mcp'
-                    ? 'border-[#0D9488] bg-teal-50 text-[#0D9488]'
-                    : 'border-[#E2E8F0] bg-[#F8FAFC] text-[#475569] hover:border-[#0D9488] hover:text-[#0D9488]'
-                }`}
+                onClick={() =>
+                  setActiveDrawer((d) => (d === "mcp" ? null : "mcp"))
+                }
+                className={`inline-flex items-center gap-1 rounded-lg border px-2 py-1 text-[11px] font-semibold transition-colors ${activeDrawer === "mcp"
+                  ? "border-[#0D9488] bg-teal-50 text-[#0D9488]"
+                  : "border-[#E2E8F0] bg-[#F8FAFC] text-[#475569] hover:border-[#0D9488] hover:text-[#0D9488]"
+                  }`}
               >
                 <Cpu className="h-3 w-3 text-[#0D9488]" />
                 MCP Tools ({toolList.length})

@@ -57,6 +57,7 @@ const INITIAL_STATUS: RobotStatusSnapshot = {
   controller_freshness: 'unknown',
   end_to_end_latency: 'unknown',
   telemetry_source: null,
+  controller_frame: null,
   read_duration_ms: null,
   sample_rate_hz: 0,
   skipped_polls: 0,

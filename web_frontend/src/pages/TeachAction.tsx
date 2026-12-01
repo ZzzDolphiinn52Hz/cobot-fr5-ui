@@ -396,16 +396,31 @@ export const TeachAction: React.FC = () => {
   const isHardwareRunning = Boolean(runner?.running);
 
   const setGhostJointsDeg = useUiStore((s) => s.setGhostJointsDeg);
+  const showErrorAlert = useUiStore((s) => s.showErrorAlert);
+  const lastRunnerFailRef = useRef<string | null>(null);
   useEffect(() => {
     setGhostJointsDeg(activeGhostJoints);
   }, [activeGhostJoints, setGhostJointsDeg]);
   useEffect(() => () => setGhostJointsDeg(null), [setGhostJointsDeg]);
+  useEffect(() => {
+    if (feedback?.type === 'err') showErrorAlert(feedback.text);
+  }, [feedback, showErrorAlert]);
+  useEffect(() => {
+    if (runner?.state === 'failed' && runner.message) {
+      if (runner.message !== lastRunnerFailRef.current) {
+        lastRunnerFailRef.current = runner.message;
+        showErrorAlert(runner.message);
+      }
+    } else if (runner?.state && runner.state !== 'failed') {
+      lastRunnerFailRef.current = null;
+    }
+  }, [runner?.state, runner?.message, showErrorAlert]);
 
   return (
-    <div className="space-y-4">
-      {/* Simulation Banner + Saved Teach Actions */}
-      <div className="space-y-4">
-        <div className="space-y-3">
+    <div className="flex h-full min-h-0 flex-col gap-3 overflow-hidden">
+      {/* Simulation Banner + Saved Teach Actions (internal scroll list) */}
+      <div className="shrink-0 space-y-2.5">
+        <div className="space-y-2">
           {/* 3D Simulation live status strip */}
           {(simRunning || simStatusText) && (
             <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-teal-200 bg-teal-50 px-4 py-2.5 text-xs">
@@ -471,7 +486,7 @@ export const TeachAction: React.FC = () => {
               <strong className="text-[#0F172A]">+ Gripper</strong> rồi bấm <strong className="text-[#0F172A]">Save</strong>.
             </div>
           ) : (
-            <div className="divide-y divide-[#F1F5F9]">
+            <div className="max-h-[118px] divide-y divide-[#F1F5F9] overflow-y-auto pr-1">
               {savedActions.map((item) => (
                 <div
                   key={item.name}
@@ -524,9 +539,9 @@ export const TeachAction: React.FC = () => {
       </div>
 
       {/* Record Controls + Action Timeline + Simulation & Run */}
-      <div className="space-y-4">
+      <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-hidden">
         {/* Card 1: No-Code Teach / Record Bar */}
-        <div className="rounded-xl border border-[#E2E8F0] bg-white p-5 shadow-xs">
+        <div className="shrink-0 rounded-xl border border-[#E2E8F0] bg-white p-4 shadow-xs">
           <div className="mb-3 flex items-center justify-between">
             <div>
               <h2 className="text-[15px] font-bold text-[#0F172A]">Teach by Demonstration</h2>
@@ -687,7 +702,7 @@ export const TeachAction: React.FC = () => {
         </div>
 
         {/* Card 2: Action Sequence Timeline & Save */}
-        <div className="rounded-xl border border-[#E2E8F0] bg-white p-5 shadow-xs space-y-4">
+        <div className="flex min-h-0 flex-1 flex-col gap-3 rounded-xl border border-[#E2E8F0] bg-white p-4 shadow-xs">
           {/* Save bar */}
           <div className="flex flex-wrap items-center gap-2.5">
             <input
@@ -715,7 +730,7 @@ export const TeachAction: React.FC = () => {
               <strong className="text-[#0F172A]">+ Gripper</strong> hoặc <strong className="text-[#0F172A]">+ Wait</strong> để tạo chuỗi hành động.
             </div>
           ) : (
-            <div className="max-h-[340px] space-y-2 overflow-y-auto pr-1">
+            <div className="min-h-0 flex-1 space-y-2 overflow-y-auto pr-1">
               {steps.map((step, idx) => {
                 const isSimActive = simRunning && simStepIndex === idx;
                 const isRunActive = isHardwareRunning && runner?.current_step_index === idx;
@@ -974,14 +989,8 @@ export const TeachAction: React.FC = () => {
               </button>
             </div>
 
-            {feedback && (
-              <div
-                className={`rounded-lg border px-3 py-2 text-xs font-medium ${
-                  feedback.type === 'ok'
-                    ? 'border-emerald-200 bg-emerald-50 text-emerald-800'
-                    : 'border-rose-200 bg-rose-50 text-rose-700'
-                }`}
-              >
+            {feedback && feedback.type === 'ok' && (
+              <div className="rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs font-medium text-emerald-800">
                 {feedback.text}
               </div>
             )}

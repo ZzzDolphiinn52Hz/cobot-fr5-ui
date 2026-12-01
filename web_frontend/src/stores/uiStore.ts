@@ -57,6 +57,7 @@ interface UiState extends UiPreferences {
   trailClearNonce: number;
   fullscreenViewport: boolean;
   ghostJointsDeg: number[] | null;
+  errorAlert: { id: number; message: string } | null;
   renderFps: number;
   trailCount: number;
   setSidebarCollapsed: (collapsed: boolean) => void;
@@ -66,6 +67,8 @@ interface UiState extends UiPreferences {
   clearTrail: () => void;
   setFullscreenViewport: (full: boolean) => void;
   setGhostJointsDeg: (joints: number[] | null) => void;
+  showErrorAlert: (message: string) => void;
+  clearErrorAlert: () => void;
   setRenderMetrics: (renderFps: number, trailCount: number) => void;
   resetPreferences: () => void;
 }
@@ -78,6 +81,7 @@ export const useUiStore = create<UiState>((set, get) => ({
   trailClearNonce: 0,
   fullscreenViewport: false,
   ghostJointsDeg: null,
+  errorAlert: null,
   renderFps: 0,
   trailCount: 0,
 
@@ -143,6 +147,12 @@ export const useUiStore = create<UiState>((set, get) => ({
   clearTrail: () => set((s) => ({ trailClearNonce: s.trailClearNonce + 1 })),
   setFullscreenViewport: (fullscreenViewport) => set({ fullscreenViewport }),
   setGhostJointsDeg: (ghostJointsDeg) => set({ ghostJointsDeg }),
+  showErrorAlert: (message) => {
+    const clean = message.trim();
+    if (!clean) return;
+    set((s) => ({ errorAlert: { id: (s.errorAlert?.id ?? 0) + 1, message: clean } }));
+  },
+  clearErrorAlert: () => set({ errorAlert: null }),
   setRenderMetrics: (renderFps, trailCount) => set({ renderFps, trailCount }),
   resetPreferences: () => {
     savePrefs(DEFAULT_PREFS);

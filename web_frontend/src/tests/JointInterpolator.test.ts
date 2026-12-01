@@ -36,4 +36,47 @@ describe('JointInterpolator bounded visual-only behavior', () => {
     expect(interp.pushSample([1, 2, 3, 4, 5, 6], 1.1, true, true)).toBe(false);
     expect(interp.sample(1.2, true)).toBeNull();
   });
+
+  it('produces smooth monotone motion across jittered arrivals without teleport or overshoot', () => {
+    const interp = new JointInterpolator(45.0, 0.5, 0.02, 0.11);
+    // Simulate jittered ~10 Hz CNDE updates (90ms, 130ms, 70ms, 110ms)
+    const frames: Array<[number, number]> = [
+      [1.00, 0],
+      [1.09, 5],
+      [1.22, 12],
+      [1.29, 16],
+      [1.40, 22],
+      [1.50, 22], // deceleration to stop
+    ];
+    let nextFrame = 0;
+    let prevVal = 0;
+    for (let t = 1.0; t <= 1.7; t += 1 / 60) {
+      while (nextFrame < frames.length && frames[nextFrame][0] <= t) {
+        const [ft, angle] = frames[nextFrame];
+        interp.pushSample([angle, 0, 0, 0, 0, 0], ft, true, false);
+        nextFrame += 1;
+      }
+      const out = interp.sample(t, true);
+      expect(out).not.toBeNull();
+      // Strictly monotone & bounded within [0, 22] with no backward jumps or overshoot
+      expect(out![0]).toBeGreaterThanOrEqual(prevVal - 1e-6);
+      expect(out![0]).toBeLessThanOrEqual(22 + 1e-6);
+      // No large single-frame teleport
+      expect(out![0] - prevVal).toBeLessThan(2.0);
+      prevVal = out![0];
+    }
+    expect(prevVal).toBeCloseTo(22, 5);
+  });
+
+  it('smoothly glides from stationary pose after an idle gap instead of snapping', () => {
+    const interp = new JointInterpolator(45.0, 0.5, 0.02, 0.11);
+    interp.pushSample([0, 0, 0, 0, 0, 0], 1.0, true, false);
+    // 2 seconds later, robot begins moving with small delta
+    interp.pushSample([4, 0, 0, 0, 0, 0], 3.0, true, false);
+    expect(interp.discontinuityCount).toBe(0);
+    const mid = interp.sample(3.055, true);
+    expect(mid).not.toBeNull();
+    expect(mid![0]).toBeGreaterThan(0);
+    expect(mid![0]).toBeLessThan(4);
+  });
 });
