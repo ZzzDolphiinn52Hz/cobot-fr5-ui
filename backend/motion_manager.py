@@ -66,6 +66,9 @@ class MotionNotFoundError(MotionError):
 class MotionManager:
     """Thread-safe coordinator managing motion requests, validation, supervised caps, and FSM transitions."""
 
+    GRIPPER_FEEDBACK_TIMEOUT_SEC = 12.0
+    GRIPPER_POSITION_TOLERANCE_PCT = 2
+
     def __init__(
         self,
         *,
@@ -102,6 +105,10 @@ class MotionManager:
         self._active: MotionCommandRecord | None = None
         self._deadline_mono: float = 0.0
         self._exec_started_mono: float = 0.0
+        self._last_exec_frame: int | None = None
+        self._stop_feedback_frame: int | None = None
+        self._gripper_was_moving = False
+        self._gripper_unrecognized_status: int | None = None
         self._exec_start_joints: tuple[float, ...] | None = None
         self._mock_sim_modes: dict[str, str | None] = {}
         self._stationary_report: dict[str, Any] | None = None
@@ -430,6 +437,13 @@ class MotionManager:
         ]
 
         max_spd = 100.0 if is_mock else self.max_speed_pct
+        if not is_mock and req.command_type == 'set_gripper':
+            checks.append(InterlockCheckItem(
+                name='gripper_feedback_device',
+                passed=req.target.gripper_index in (None, 2),
+                severity='blocker',
+                detail='Physical gripper feedback is bound to the configured ELGPS40-100 (ID 2).',
+            ))
         speed_ok = 0.0 < req.requested_speed_pct <= max_spd
         checks.append(
             InterlockCheckItem(
@@ -597,6 +611,8 @@ class MotionManager:
             if driver != 'mock' and req.mock_simulation_mode is not None:
                 raise MotionError('invalid_parameter', 'mock_simulation_mode is only valid for MockDriver.', status_code=400)
 
+            if self._active is not None and self._active.command_type == 'set_gripper':
+                self.refresh_from_status(status_snap)
             if self._active is not None:
                 raise MotionConflictError(
                     f'Cannot queue concurrent request: command {self._active.command_id} is {self._active.lifecycle_state}.'
@@ -661,6 +677,7 @@ class MotionManager:
         command_id: str,
         status_snap: dict[str, Any],
         executor,
+        dispatch_allowed=None,
     ) -> MotionCommandRecord:
         with self._lock:
             self._expire_if_needed()
@@ -673,6 +690,8 @@ class MotionManager:
             cmd = self._active
             if cmd.lifecycle_state != 'pending':
                 raise MotionConflictError(f'Command {command_id} is {cmd.lifecycle_state}, expected pending.')
+            if dispatch_allowed is not None and not dispatch_allowed():
+                return self.cancel_command(command_id, reason='Sequence stopped before dispatch.')
 
             driver = str(status_snap.get('driver') or 'unknown')
             self._ensure_command_allowed(driver, cmd.command_type)
@@ -692,6 +711,9 @@ class MotionManager:
             if failed:
                 detail = '; '.join(f'{b.name}: {b.detail}' for b in failed)
                 raise MotionError('interlock_rejected', f'Approval blocked: {detail}', status_code=409)
+
+            if dispatch_allowed is not None and not dispatch_allowed():
+                return self.cancel_command(command_id, reason='Sequence stopped before dispatch.')
 
             approved = self._transition(
                 cmd.model_copy(update={'interlocks': interlocks, 'expires_in_sec': 0.0}),
@@ -730,6 +752,9 @@ class MotionManager:
                 )
 
             self._exec_started_mono = time.monotonic()
+            self._last_exec_frame = status_snap.get('controller_frame')
+            self._gripper_was_moving = False
+            self._gripper_unrecognized_status = None
             executing = self._transition(
                 approved,
                 'executing',
@@ -739,7 +764,7 @@ class MotionManager:
                 sdk_return_code=0,
                 progress_pct=0.0,
             )
-            if executing.command_type in ('enable', 'disable', 'reset_error', 'activate_gripper', 'reset_gripper', 'set_gripper', 'open_gripper', 'close_gripper'):
+            if executing.command_type in ('enable', 'disable', 'reset_error', 'activate_gripper', 'reset_gripper', 'open_gripper', 'close_gripper'):
                 return self._transition(
                     executing,
                     'completed',
@@ -784,15 +809,21 @@ class MotionManager:
             )
 
     def request_stop(self, driver_name: str, stop_fn) -> MotionCommandRecord | None:
+        def send_stop():
+            rc = stop_fn()
+            if rc not in (None, 0):
+                raise RuntimeError(f'Software stop returned code {rc}.')
+
         with self._lock:
             self._expire_if_needed()
             self._ensure_command_allowed(driver_name, 'stop')
             if self._active is None:
-                stop_fn()
+                send_stop()
                 return None
             if self._active.lifecycle_state in ('pending', 'approved'):
                 return self.cancel_command(self._active.command_id, reason='Cancelled by operator Stop.')
             if self._active.lifecycle_state == 'executing':
+                self._stop_feedback_frame = None
                 stop_req = self._transition(
                     self._active,
                     'stop_requested',
@@ -800,7 +831,7 @@ class MotionManager:
                     execution_state='stop_requested',
                 )
                 try:
-                    stop_fn()
+                    send_stop()
                 except Exception as exc:
                     return self._transition(
                         stop_req,
@@ -825,6 +856,25 @@ class MotionManager:
         rem = max(abs(cmd.target.joints_deg[i] - float(joints[i])) for i in range(6))
         pct = max(0.0, min(100.0, (1.0 - (rem / total)) * 100.0))
         return round(pct, 1)
+
+    def needs_gripper_feedback(self, status_snap: dict[str, Any]) -> bool:
+        with self._lock:
+            cmd = self._active
+            return bool(
+                cmd and not cmd.is_mock and cmd.command_type == 'set_gripper'
+                and cmd.lifecycle_state == 'executing'
+                and time.monotonic() - self._exec_started_mono < self._execution_timeout(cmd)
+                and (
+                    status_snap.get('controller_frame') in (None, self._last_exec_frame)
+                    or status_snap.get('gripper_motion_status') not in (1, 2)
+                    or status_snap.get('gripper_fault') is None
+                )
+            )
+
+    def _execution_timeout(self, cmd: MotionCommandRecord) -> float:
+        if cmd.command_type == 'set_gripper':
+            return min(self.execution_timeout_sec, self.GRIPPER_FEEDBACK_TIMEOUT_SEC)
+        return self.execution_timeout_sec
 
     def refresh_from_status(self, status_snap: dict[str, Any]) -> None:
         with self._lock:
@@ -873,20 +923,31 @@ class MotionManager:
                 return
 
             elapsed_exec = time.monotonic() - self._exec_started_mono
-            if elapsed_exec > self.execution_timeout_sec:
+            timeout = self._execution_timeout(cmd)
+            if elapsed_exec >= timeout:
+                reason = ('Gripper completion could not be verified.' if cmd.command_type == 'set_gripper'
+                          else 'Motion timed out before arrival confirmation.')
+                if cmd.command_type == 'set_gripper' and self._gripper_unrecognized_status is not None:
+                    reason += f' Gripper reported unrecognized motion status {self._gripper_unrecognized_status}.'
                 self._transition(
                     cmd,
                     'execution_unknown',
-                    reason=f'Execution exceeded {self.execution_timeout_sec}s timeout without completion confirmation.',
+                    reason=f'Execution exceeded the {timeout:g}s feedback deadline.',
                     execution_state='execution_unknown',
                     actual_completion_state='unknown',
                     error_code='execution_timeout',
-                    error_message='Motion timed out before arrival confirmation; outcome unknown.',
+                    error_message=f'{reason} Outcome unknown.',
                 )
                 return
 
             if cmd.lifecycle_state == 'stop_requested':
-                if motion_complete is True and robot_state in ('stopped', None):
+                frame = status_snap.get('controller_frame')
+                fresh_feedback = cmd.is_mock
+                if frame is not None and frame != self._last_exec_frame:
+                    # The first frame may already have been cached when StopMove returned.
+                    fresh_feedback = self._stop_feedback_frame is not None and frame != self._stop_feedback_frame
+                    self._stop_feedback_frame = frame
+                if cmd.command_type != 'set_gripper' and fresh_feedback and motion_complete is True and robot_state == 'stopped':
                     self._transition(
                         cmd,
                         'stopped',
@@ -898,6 +959,12 @@ class MotionManager:
                 return
 
             if cmd.lifecycle_state == 'executing':
+                previous_frame = self._last_exec_frame
+                if status_snap.get('controller_frame') is not None:
+                    self._last_exec_frame = status_snap['controller_frame']
+                if cmd.command_type == 'set_gripper':
+                    self._refresh_gripper(cmd, status_snap, previous_frame)
+                    return
                 if motion_complete is True and robot_state == 'stopped':
                     if (
                         not cmd.is_mock
@@ -933,6 +1000,66 @@ class MotionManager:
                     )
                 elif progress is not None:
                     self._active = cmd.model_copy(update={'progress_pct': float(progress)})
+
+    def _refresh_gripper(self, cmd: MotionCommandRecord, snap: dict[str, Any], previous_frame: int | None) -> None:
+        frame = snap.get('controller_frame')
+        fresh_packet = cmd.is_mock or (frame is not None and previous_frame is not None and frame != previous_frame)
+        explicit_feedback = snap.get('gripper_motion_feedback')
+        if not fresh_packet and explicit_feedback is None:
+            return
+        packet_fault = snap.get('gripper_fault') if fresh_packet else None
+        fault, feedback = explicit_feedback or (packet_fault, snap.get('gripper_motion_status'))
+        stop_flags = [
+            flag for flag in ('emergency_stop', 'collision_detected', 'safety_stop0', 'safety_stop1')
+            if snap.get(flag)
+        ]
+        # Older controller/adapted-gripper combinations can expose a pass-through
+        # value in the SDK ``fault`` slot even while the fresh CNDE packet reports
+        # no gripper fault.  Do not turn that disagreement into a false terminal
+        # failure.  Completion below still requires status plus position/travel
+        # evidence, so this does not make SDK acceptance alone sufficient.
+        sdk_fault_disagrees = (
+            explicit_feedback is not None
+            and fault not in (None, 0)
+            and packet_fault == 0
+        )
+        reported_faults = []
+        if packet_fault not in (None, 0):
+            reported_faults.append(f'CNDE={packet_fault}')
+        if explicit_feedback is not None and fault not in (None, 0) and not sdk_fault_disagrees:
+            reported_faults.append(f'SDK={fault}')
+        if stop_flags or reported_faults:
+            if stop_flags:
+                detail = 'Controller stop reported during gripper travel: ' + ', '.join(stop_flags) + '.'
+                error_code = 'gripper_controller_stop'
+            else:
+                detail = 'Controller reported gripper fault: ' + ', '.join(reported_faults) + '.'
+                error_code = 'gripper_fault'
+            self._transition(cmd, 'failed', reason=detail, execution_state='failed',
+                             actual_completion_state='failed', error_code=error_code, error_message=detail)
+            return
+        if feedback not in (None, 0, 1, 2):
+            # Adapted grippers can pass through vendor-specific motion states.
+            self._gripper_unrecognized_status = feedback
+            return
+        if fault != 0 and not sdk_fault_disagrees:
+            return
+        if feedback is not None:
+            self._gripper_unrecognized_status = None
+        position = snap.get('gripper_position_pct') if fresh_packet else None
+        target = cmd.target.gripper_pos_pct if cmd.target.gripper_pos_pct is not None else 100.0
+        if feedback == 0:
+            self._gripper_was_moving = True
+        tolerance = 0 if cmd.is_mock else self.GRIPPER_POSITION_TOLERANCE_PCT
+        arrived = position is not None and 0 <= position <= 100 and abs(round(target) - position) <= tolerance
+        grasped = self._gripper_was_moving and target == 100 and feedback == 2
+        observed_completion = self._gripper_was_moving and snap.get('gripper_position_pct') is None and feedback == 1
+        if feedback in (1, 2) and (arrived or grasped or observed_completion):
+            reason = 'Fresh gripper feedback confirmed travel or grasp completion.'
+            if sdk_fault_disagrees:
+                reason += f' Ignored contradictory SDK fault={fault} because fresh CNDE fault=0.'
+            self._transition(cmd, 'completed', reason=reason,
+                             execution_state='completed', actual_completion_state='confirmed', progress_pct=100.0)
 
     def on_disconnect(self) -> None:
         with self._lock:

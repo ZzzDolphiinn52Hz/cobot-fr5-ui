@@ -430,9 +430,12 @@ export interface MotionCommandResponse {
   command: MotionCommandRecord;
 }
 
+export type SoftwareStopOutcome = 'confirmed' | 'cancelled_pending' | 'unknown' | 'requested';
+
 export interface MotionStopResponse {
   request_id: string;
   stopped: boolean;
+  outcome: SoftwareStopOutcome;
   message: string;
   command: MotionCommandRecord | null;
 }
@@ -505,6 +508,11 @@ export interface ActionRunnerResponse {
   runner: ActionRunnerState;
 }
 
+export interface ActionStopResponse {
+  request_id: string;
+  runner: ActionRunnerState & { stop_outcome: SoftwareStopOutcome };
+}
+
 export type AIProviderType = 'gemini' | 'openai_compatible' | 'local_demo';
 
 export interface AIConfigState {
@@ -529,6 +537,9 @@ export interface AIToolCallLog {
 }
 
 export interface AIProposedPlan {
+  plan_id: string;
+  source: 'ai' | 'mcp';
+  expires_in_sec: number;
   name: string;
   loop_count: number;
   steps: ActionStep[];

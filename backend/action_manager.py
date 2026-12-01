@@ -201,6 +201,8 @@ class ActionRunner:
         self._telemetry = telemetry_service
         self._lock = RLock()
         self._stop_event = Event()
+        self._stop_lock = RLock()
+        self._stopping = False
         self._thread: Thread | None = None
         self._drag_teach = False
         self._state: dict[str, Any] = {
@@ -234,7 +236,7 @@ class ActionRunner:
 
     def start(self, name: str, steps: list[ActionStep], loop_count: int = 1) -> dict[str, Any]:
         with self._lock:
-            if self._state['running']:
+            if self._state['running'] or self._stopping:
                 raise RuntimeError('Another Teach Action is already running.')
             self._stop_event.clear()
             self._state = {
@@ -250,7 +252,7 @@ class ActionRunner:
             }
             self._thread = Thread(
                 target=self._run_loop,
-                args=(name, list(steps), int(loop_count)),
+                args=(name, list(steps), int(loop_count), self._service.connection_epoch),
                 daemon=True,
                 name='fr5-action-runner',
             )
@@ -258,16 +260,29 @@ class ActionRunner:
             return self.get_status()
 
     def stop(self) -> dict[str, Any]:
-        self._stop_event.set()
-        try:
-            self._service.stop_motion_oob()
-        except Exception:
-            pass
-        with self._lock:
-            if self._state['running']:
-                self._state['state'] = 'stopped'
-                self._state['message'] = 'Stopped by operator.'
-            return self.get_status()
+        with self._stop_lock:
+            with self._lock:
+                self._stopping = True
+                self._stop_event.set()
+            command = None
+            try:
+                command = self._service.stop_motion_oob()
+                lifecycle = command['lifecycle_state'] if command else None
+                outcome = {
+                    'stopped': 'confirmed',
+                    'cancelled': 'cancelled_pending',
+                    'execution_unknown': 'unknown',
+                }.get(lifecycle, 'requested')
+            except Exception:
+                outcome = 'unknown'
+            finally:
+                with self._lock:
+                    self._stopping = False
+            return {
+                **self.get_status(),
+                'stop_outcome': outcome,
+                'stop_command': command,
+            }
 
     def _sleep_interruptible(self, seconds: float) -> bool:
         deadline = time.monotonic() + max(0.0, float(seconds))
@@ -277,14 +292,32 @@ class ActionRunner:
             time.sleep(min(0.05, max(0.0, deadline - time.monotonic())))
         return not self._stop_event.is_set()
 
-    def _run_loop(self, name: str, steps: list[ActionStep], loop_count: int) -> None:
+    def _run_loop(self, name: str, steps: list[ActionStep], loop_count: int, epoch: int) -> None:
+        def dispatch_allowed():
+            return not self._stop_event.is_set() and self._service.connection_epoch == epoch
+
+        def dispatch_step(req):
+            if not dispatch_allowed():
+                return None
+            command = self._service.request_motion(req)
+            command_id = command['command_id']
+            try:
+                return self._service.approve_motion(command_id, dispatch_allowed)
+            except RuntimeError:
+                try:
+                    self._service.cancel_motion(command_id, 'Sequence dispatch did not proceed.')
+                except RuntimeError:
+                    pass  # A concurrent software stop may already have cancelled it.
+                raise
+
         try:
             # Ensure Hand-Guide (DragTeach) is turned OFF before automated execution
-            if self._drag_teach:
+            if self._drag_teach and dispatch_allowed():
                 rc = self._telemetry.run_serialized(self._service.driver.set_drag_teach, False)
-                if int(rc) == 0:
-                    with self._lock:
-                        self._drag_teach = False
+                if int(rc) != 0:
+                    raise RuntimeError('Could not disable Hand-Guide before running the sequence.')
+                with self._lock:
+                    self._drag_teach = False
 
             loop_num = 0
             while not self._stop_event.is_set():
@@ -297,6 +330,8 @@ class ActionRunner:
                 for idx, step in enumerate(steps):
                     if self._stop_event.is_set():
                         break
+                    if self._service.connection_epoch != epoch:
+                        raise RuntimeError('Robot connection changed during the sequence.')
                     with self._lock:
                         self._state['current_step_index'] = idx
                         self._state['message'] = f'Step {idx + 1}/{len(steps)}: {step.label or step.type}'
@@ -317,15 +352,7 @@ class ActionRunner:
                                 'gripper_force_pct': step.gripper_force_pct,
                             },
                         )
-                        cmd = self._telemetry.run_serialized(self._service.request_motion, req)
-                        res = self._telemetry.run_serialized(self._service.approve_motion, cmd['command_id'])
-                        if res['lifecycle_state'] not in ('completed', 'executing'):
-                            raise RuntimeError(res.get('error_message') or f'Gripper step failed ({res["lifecycle_state"]}).')
-                        if not self._sleep_interruptible(0.7):
-                            break
-                        continue
-
-                    if step.type == 'move_j':
+                    else:
                         req = MotionRequestCreate(
                             command_type='move_j',
                             command_source='teach_point',
@@ -335,24 +362,31 @@ class ActionRunner:
                                 'source_position_name': step.label or f'Step {idx + 1}',
                             },
                         )
-                        cmd = self._telemetry.run_serialized(self._service.request_motion, req)
-                        cmd_id = cmd['command_id']
-                        res = self._telemetry.run_serialized(self._service.approve_motion, cmd_id)
-                        while res['lifecycle_state'] in ('pending', 'approved', 'executing', 'stop_requested'):
-                            if self._stop_event.is_set():
-                                break
-                            time.sleep(0.1)
-                            res = self._telemetry.run_serialized(self._service.get_motion_command, cmd_id)
+                    try:
+                        res = self._telemetry.run_serialized(dispatch_step, req)
+                    except RuntimeError:
                         if self._stop_event.is_set():
                             break
-                        if res['lifecycle_state'] != 'completed':
-                            raise RuntimeError(res.get('error_message') or f'MoveJ step {idx + 1} ended in {res["lifecycle_state"]}.')
+                        raise
+                    if self._stop_event.is_set():
+                        break
+                    if res is None:
+                        raise RuntimeError('Robot connection changed before dispatch.')
+                    cmd_id = res['command_id']
+                    while res['lifecycle_state'] in ('pending', 'approved', 'executing', 'stop_requested'):
+                        if not self._sleep_interruptible(0.1):
+                            break
+                        res = self._telemetry.run_serialized(self._service.get_motion_command, cmd_id)
+                    if self._stop_event.is_set():
+                        break
+                    if res['lifecycle_state'] != 'completed':
+                        raise RuntimeError(res.get('error_message') or f'{step.type} step {idx + 1} ended in {res["lifecycle_state"]}.')
 
             with self._lock:
                 self._state['running'] = False
                 if self._stop_event.is_set():
                     self._state['state'] = 'stopped'
-                    self._state['message'] = f'Stopped "{name}".'
+                    self._state['message'] = f'Sequence "{name}" cancelled. Check motion feedback for hardware status.'
                 else:
                     self._state['state'] = 'completed'
                     self._state['current_step_index'] = None

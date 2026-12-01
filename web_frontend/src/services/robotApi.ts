@@ -1,12 +1,14 @@
 import type {
   AIChatResponse,
   AIConfigResponse,
+  AIProposedPlan,
   AIProviderType,
   ActionDeleteResponse,
   ActionDetailResponse,
   ActionListResponse,
   ActionRunnerResponse,
   ActionStep,
+  ActionStopResponse,
   ConnectionActionResponse,
   DiagnosticsResponse,
   FlangeResponse,
@@ -103,13 +105,14 @@ export const robotApi = {
       body: JSON.stringify({ enabled }),
     }),
   getActionRunnerStatus: () => requestJson<ActionRunnerResponse>('/api/v1/actions/runner/status'),
-  runAction: (name: string, steps: ActionStep[], loopCount = 1) =>
+  runAction: (name: string, steps: ActionStep[], loopCount = 1, operatorToken = '') =>
     requestJson<ActionRunnerResponse>('/api/v1/actions/runner/run', {
       method: 'POST',
+      headers: { 'X-Operator-Approval': operatorToken },
       body: JSON.stringify({ name, steps, loop_count: loopCount }),
     }),
   stopAction: () =>
-    requestJson<ActionRunnerResponse>('/api/v1/actions/runner/stop', {
+    requestJson<ActionStopResponse>('/api/v1/actions/runner/stop', {
       method: 'POST',
     }),
   getAiConfig: () => requestJson<AIConfigResponse>('/api/v1/ai/config'),
@@ -132,9 +135,11 @@ export const robotApi = {
       },
       35000,
     ),
-  executeAiPlan: (name: string, steps: ActionStep[], loopCount = 1) =>
+  listMcpPlans: () => requestJson<{ plans: AIProposedPlan[] }>('/api/v1/ai/plans'),
+  executeAiPlan: (planId: string, operatorToken: string) =>
     requestJson<ActionRunnerResponse>('/api/v1/ai/execute-plan', {
       method: 'POST',
-      body: JSON.stringify({ name, steps, loop_count: loopCount }),
+      headers: { 'X-Operator-Approval': operatorToken },
+      body: JSON.stringify({ plan_id: planId }),
     }),
 };

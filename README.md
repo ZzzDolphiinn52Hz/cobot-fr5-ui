@@ -255,4 +255,4 @@ cd ..
 .\.venv\Scripts\python.exe -m scripts.run_web_dev --config config\robot_config.yaml
 ```
 
-Mở `http://127.0.0.1:5173/` trên trình duyệt (hoặc build tĩnh `npm run build` để truy cập trực tiếp tại `http://127.0.0.1:8000/` qua `scripts.run_web_server`). Chi tiết xem tại `WEB_FRONTEND_GUIDE.md` và `PHASE_2_5_REPORT.md`.
+Mở `http://127.0.0.1:5173/` trên trình duyệt (hoặc build tĩnh `npm run build` để truy cập trực tiếp tại `http://127.0.0.1:8000/` qua `scripts.run_web_server`). Xem [hướng dẫn Web HMI](WEB_FRONTEND_GUIDE.md) và [tiến độ theo phase](PROJECT_STATUS.md#tiến-độ-theo-phase).

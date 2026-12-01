@@ -62,3 +62,9 @@ From workspace root:
 - `src/stores/`: Zustand stores for connection health (`connectionStore`), robot snapshots & bounded 120-sample joint history (`robotStore`), and browser-local visual preferences (`uiStore`).
 - `src/digital_twin/`: Pure Three.js URDF FK engine (`RobotKinematics.ts`), crease-angle shading (`meshNormals.ts`), bounded visual-only interpolator (`JointInterpolator.ts`), bounded SDK TCP trail (`TCPTrail.tsx`), coordinate frames (`CoordinateFrames.tsx`), camera presets (`CameraControls.tsx`), URDF/STL loader (`RobotModel.tsx`), and viewport container (`RobotScene.tsx`).
 - `src/pages/`: `Dashboard` (includes Live 3D Digital Twin), `MotionControl` (locked), `TeachPoints` (mock-write / live inspect), `Gripper` (disabled), `AIMCP` (read-only governance), `Settings` (system readback + browser display prefs).
+
+## Phase 4.1 — Phê duyệt Teach Action và kế hoạch AI/MCP
+
+- External MCP `run_teach_action` gửi đề xuất từ Teach Action của driver hiện hành. Mở **AI/MCP** trong HMI để xem các đề xuất đang chờ cùng các bước và số vòng. **Approve & Run** gửi ID của kế hoạch đã hiển thị. Backend dùng bản chụp đã lưu, hết hạn theo `app.request_ttl_sec`, dùng được một lần trong cùng phiên kết nối.
+- Để duyệt kế hoạch hoặc chạy chuỗi Teach Action với Fairino, đặt `FR5_OPERATOR_APPROVAL_TOKEN` trong môi trường khởi chạy backend. Dùng chuỗi bí mật ngẫu nhiên tối thiểu 24 ký tự, chỉ cấp cho người vận hành. Nhập vào ô **Khóa phê duyệt** trên HMI. Mock Mode không bắt buộc khóa nếu backend chưa cấu hình. Trường này nằm trong bộ nhớ trang và không đi vào chat hoặc cấu hình provider.
+- Simulation hiển thị nội suy khớp và trình tự thao tác. Preview chưa đánh giá va chạm, vùng làm việc hay quỹ đạo thực. Software STOP có thể trả đã hủy lệnh chờ, đã yêu cầu, đã xác nhận trục dừng hoặc chưa xác định. Đối với Teach Action, runner cần feedback cho lệnh đặt vị trí gripper trước khi sang bước kế tiếp.

@@ -17,6 +17,7 @@ import {
 } from 'lucide-react';
 import { RobotScene } from '../digital_twin/RobotScene';
 import { robotApi } from '../services/robotApi';
+import { stopFeedback } from '../services/stopFeedback';
 import { useRobotStore } from '../stores/robotStore';
 import type { AIProposedPlan, AIProviderType, AIToolCallLog, ActionStep } from '../types/robot';
 
@@ -55,6 +56,7 @@ export const AIMCP: React.FC = () => {
   const [model, setModel] = useState('gemini-3.5-flash-lite');
   const [baseUrl, setBaseUrl] = useState('');
   const [apiKeyInput, setApiKeyInput] = useState('');
+  const [operatorToken, setOperatorToken] = useState('');
   const [configOpen, setConfigOpen] = useState(true);
   const [configMsg, setConfigMsg] = useState<{ ok: boolean; text: string } | null>(null);
 
@@ -65,7 +67,7 @@ export const AIMCP: React.FC = () => {
       id: 'welcome',
       role: 'assistant',
       content:
-        'Xin chào! Tôi là trợ lý AI MCP cho robot FAIRINO FR5. Bạn có thể hỏi trạng thái robot, đọc cảm biến lực 6 trục, hoặc yêu cầu ghép chuỗi từ Teach Points / Teach Actions.\nMọi kế hoạch di chuyển sẽ có nút **Simulate 3D** để bạn kiểm chứng trước khi bấm **Approve & Run**.',
+        'Xin chào! Tôi là trợ lý AI MCP cho robot FAIRINO FR5. Bạn có thể hỏi trạng thái robot, đọc cảm biến lực 6 trục, hoặc yêu cầu ghép chuỗi từ Teach Points / Teach Actions.\nXem kế hoạch bằng **Simulate 3D** trước khi quyết định **Approve & Run**.',
     },
   ]);
   const [execFeedback, setExecFeedback] = useState<{ ok: boolean; text: string } | null>(null);
@@ -95,6 +97,18 @@ export const AIMCP: React.FC = () => {
     queryFn: robotApi.getActionRunnerStatus,
     refetchInterval: 600,
   });
+
+  const mcpPlansQuery = useQuery({
+    queryKey: ['mcp-pending-plans'],
+    queryFn: robotApi.listMcpPlans,
+    refetchInterval: 2500,
+  });
+  const mcpMessages: ChatBubble[] = (mcpPlansQuery.data?.plans ?? []).map((plan) => ({
+    id: plan.plan_id,
+    role: 'assistant',
+    content: 'External MCP đang chờ người vận hành phê duyệt.',
+    proposedPlan: plan,
+  }));
 
   useEffect(() => {
     const cfg = aiConfigQuery.data?.config;
@@ -149,7 +163,7 @@ export const AIMCP: React.FC = () => {
       const runNext = () => {
         if (simCancelRef.current) return;
         if (stepIdx >= stepsToSim.length) {
-          setSimStatusText('Simulation 3D hoàn tất — an toàn để Approve & Run.');
+          setSimStatusText('Đã phát xong preview 3D. Preview chưa đánh giá va chạm, vùng làm việc hoặc quỹ đạo thực.');
           setSimRunning(false);
           return;
         }
@@ -283,10 +297,11 @@ export const AIMCP: React.FC = () => {
   });
 
   const executePlanMutation = useMutation({
-    mutationFn: (plan: AIProposedPlan) => robotApi.executeAiPlan(plan.name, plan.steps, plan.loop_count),
+    mutationFn: (plan: AIProposedPlan) => robotApi.executeAiPlan(plan.plan_id, operatorToken),
     onSuccess: (_, plan) => {
       stopSimulation();
       queryClient.invalidateQueries({ queryKey: ['action-runner-status'] });
+      queryClient.invalidateQueries({ queryKey: ['mcp-pending-plans'] });
       setExecFeedback({ ok: true, text: `Đã duyệt & đang chạy "${plan.name}" trên robot!` });
     },
     onError: (err: unknown) => {
@@ -296,11 +311,13 @@ export const AIMCP: React.FC = () => {
 
   const stopMutation = useMutation({
     mutationFn: () => robotApi.stopAction(),
-    onSuccess: () => {
+    onSuccess: ({ runner }) => {
       stopSimulation();
       queryClient.invalidateQueries({ queryKey: ['action-runner-status'] });
-      setExecFeedback({ ok: true, text: 'Đã gửi lệnh STOP khẩn cấp.' });
+      queryClient.invalidateQueries({ queryKey: ['mcp-pending-plans'] });
+      setExecFeedback({ ok: runner.stop_outcome !== 'unknown', text: stopFeedback[runner.stop_outcome] });
     },
+    onError: (err) => setExecFeedback({ ok: false, text: err.message }),
   });
 
   const handleSend = (textOverride?: string) => {
@@ -530,7 +547,7 @@ export const AIMCP: React.FC = () => {
             <div>
               <h2 className="text-sm font-bold text-[#172B43]">FR5 AI / MCP Copilot</h2>
               <p className="text-[11px] text-[#64748B]">
-                AI đề xuất kế hoạch từ Teach Points / Actions → Kiểm chứng 3D → Bạn bấm Approve &amp; Run.
+                Xem kế hoạch AI hoặc MCP và quyết định có chạy hay không.
               </p>
             </div>
           </div>
@@ -558,6 +575,17 @@ export const AIMCP: React.FC = () => {
             </button>
           </div>
         </div>
+
+        <label className="flex items-center gap-2 border-b border-[#F1F5F9] px-4 py-2 text-xs text-[#475569]">
+          Khóa phê duyệt
+          <input
+            className="rounded border border-[#E2E8F0] px-2 py-1"
+            type="password"
+            autoComplete="off"
+            value={operatorToken}
+            onChange={(event) => setOperatorToken(event.target.value)}
+          />
+        </label>
 
         {/* Quick prompts */}
         <div className="flex flex-wrap gap-1.5 border-b border-[#F1F5F9] bg-[#FAFBFD] px-4 py-2.5">
@@ -591,7 +619,7 @@ export const AIMCP: React.FC = () => {
 
         {/* Chat Messages */}
         <div className="flex-1 space-y-4 overflow-y-auto px-5 py-4">
-          {messages.map((msg) => (
+          {[...messages, ...mcpMessages].map((msg) => (
             <div key={msg.id} className={`flex gap-3 ${msg.role === 'user' ? 'justify-end' : 'justify-start'}`}>
               {msg.role === 'assistant' && (
                 <div className="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-sky-100 text-[#087FC1]">
@@ -638,7 +666,7 @@ export const AIMCP: React.FC = () => {
                         <div className="text-[11px] text-[#64748B]">{msg.proposedPlan.summary}</div>
                       </div>
                       <span className="rounded-full bg-sky-50 px-2 py-0.5 text-[10px] font-bold text-[#087FC1]">
-                        {msg.proposedPlan.steps.length} steps
+                        {msg.proposedPlan.steps.length} steps · {msg.proposedPlan.loop_count || '∞'} vòng
                       </span>
                     </div>
 
@@ -650,8 +678,9 @@ export const AIMCP: React.FC = () => {
                             <span className="font-semibold uppercase text-[10px] text-[#64748B]">{st.type}</span> —{' '}
                             {st.label}
                           </span>
-                          {st.type === 'move_j' && <span className="text-[#64748B]">{st.speed_pct ?? 30}%</span>}
-                          {st.type === 'gripper' && <span className="text-[#64748B]">ID {st.gripper_index ?? 2}</span>}
+                          {st.type === 'move_j' && <span className="text-[#64748B]">{st.joints_deg?.join(', ')}° · {st.speed_pct}%</span>}
+                          {st.type === 'gripper' && <span className="text-[#64748B]">ID {st.gripper_index} · Vị trí {st.gripper_pos_pct}% · Lực {st.gripper_force_pct}%</span>}
+                          {st.type === 'wait' && <span className="text-[#64748B]">{st.wait_sec}s</span>}
                         </div>
                       ))}
                     </div>

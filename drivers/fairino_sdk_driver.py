@@ -113,11 +113,13 @@ class FairinoSDKDriver(RobotInterface):
             return None
         return values if all(map(math.isfinite, values)) else None
 
-    def _read_six(self, method, name):
+    def _read_six(self, method, name, *, flat=False):
         try:
             result = method()
         except Exception as exc:
             raise SDKTransportError(f'{name}: transport/read failure: {exc}') from exc
+        if flat and isinstance(result, (list, tuple)) and len(result) == 7:
+            result = (result[0], result[1:])
         return self._six(result, name)
 
     @staticmethod
@@ -166,6 +168,10 @@ class FairinoSDKDriver(RobotInterface):
             ('sub_error_code', 'sub_code'),
             ('tool_id', 'tool'),
             ('workobject_id', 'user'),
+            ('controller_frame', 'frame_cnt'),
+            ('gripper_motion_status', 'gripper_motiondone'),
+            ('gripper_position_pct', 'gripper_position'),
+            ('gripper_fault', 'gripper_fault'),
         ):
             raw = getattr(packet, attr, None)
             if raw is not None:
@@ -265,7 +271,10 @@ class FairinoSDKDriver(RobotInterface):
         tcp = None
         telemetry_source = 'xmlrpc'
         controller_freshness = 'unknown'
-        getter = getattr(self.robot, 'GetRobotRealTimeState', None)
+        sdk_proxy = isinstance(getattr(self.robot, 'robot', None), xmlrpc.client.ServerProxy)
+        # The vendor wrapper waits indefinitely while its reconnect flag is set.
+        # Its real-time accessor only returns this local CNDE packet.
+        getter = self._read_cnde_packet if sdk_proxy else getattr(self.robot, 'GetRobotRealTimeState', None)
 
         if fast and callable(getter):
             try:
@@ -289,8 +298,13 @@ class FairinoSDKDriver(RobotInterface):
                 diagnostics.append(f'Cached real-time state unavailable: {exc}')
 
         if joints is None or tcp is None:
-            joints = self._read_six(self.robot.GetActualJointPosDegree, 'GetActualJointPosDegree')
-            tcp = self._read_six(self.robot.GetActualTCPPose, 'GetActualTCPPose')
+            if sdk_proxy:
+                with self._new_bounded_proxy() as proxy:
+                    joints = self._read_six(lambda: proxy.GetActualJointPosDegree(1), 'GetActualJointPosDegree', flat=True)
+                    tcp = self._read_six(lambda: proxy.GetActualTCPPose(1), 'GetActualTCPPose', flat=True)
+            else:
+                joints = self._read_six(self.robot.GetActualJointPosDegree, 'GetActualJointPosDegree')
+                tcp = self._read_six(self.robot.GetActualTCPPose, 'GetActualTCPPose')
             telemetry_source = 'xmlrpc'
             if callable(getter):
                 try:
@@ -299,8 +313,9 @@ class FairinoSDKDriver(RobotInterface):
                         raise SDKTransportError(f'unexpected response {result!r}')
                     if result[0] != 0:
                         raise SDKControllerError('GetRobotRealTimeState', result[0])
-                    values = self._extract_realtime_values(result[1])
-                    controller_freshness = self._observe_cnde_freshness(result[1])
+                    if self._cnde_healthy(result[1]):
+                        values = self._extract_realtime_values(result[1])
+                        controller_freshness = self._observe_cnde_freshness(result[1])
                 except SDKControllerError as exc:
                     diagnostics.append(str(exc))
                 except Exception as exc:
@@ -335,10 +350,41 @@ class FairinoSDKDriver(RobotInterface):
             **values,
         )
 
-    def _new_bounded_proxy(self) -> xmlrpc.client.ServerProxy:
+    def _read_cnde_packet(self):
+        if getattr(self.robot, 'reconnect_flag', False):
+            raise SDKTransportError('CNDE is reconnecting.')
+        return 0, self.robot.robot_state_pkg
+
+    def read_gripper_motion_feedback(self) -> tuple[int, int] | None:
+        """Return an explicit post-dispatch gripper motion status with a bounded read."""
+        robot = self.robot
+        if robot is None or not self.physical_service_controls_enabled:
+            return None
+        if isinstance(getattr(robot, 'robot', None), xmlrpc.client.ServerProxy):
+            with self._new_bounded_proxy(timeout_sec=0.5) as proxy:
+                result = proxy.GetGripperMotionDone()
+            if not isinstance(result, (tuple, list)) or len(result) != 3:
+                return None
+            rc, fault, status = result
+        else:
+            read = getattr(robot, 'GetGripperMotionDone', None)
+            if not callable(read):
+                return None
+            result = read()
+            if not isinstance(result, (tuple, list)) or len(result) != 2:
+                return None
+            rc, feedback = result
+            if not isinstance(feedback, (tuple, list)) or len(feedback) != 2:
+                return None
+            fault, status = feedback
+        if rc == 0 and isinstance(fault, int) and isinstance(status, int) and 0 <= status <= 255:
+            return fault, status
+        return None
+
+    def _new_bounded_proxy(self, *, timeout_sec: float | None = None) -> xmlrpc.client.ServerProxy:
         return xmlrpc.client.ServerProxy(
             f'http://{self.ip}:20003',
-            transport=_BoundedXMLRPCTransport(self.rpc_timeout_sec),
+            transport=_BoundedXMLRPCTransport(self.rpc_timeout_sec if timeout_sec is None else timeout_sec),
         )
 
     def _send_stop_tcp_8080(self) -> int:
@@ -389,7 +435,7 @@ class FairinoSDKDriver(RobotInterface):
 
     def stop_out_of_band(self) -> int:
         """Preemptively stop active motion without acquiring telemetry/polling worker locks."""
-        if not (self.physical_movej_enabled or self.physical_jog_enabled):
+        if not (self.physical_movej_enabled or self.physical_jog_enabled or self.physical_movel_enabled):
             self._blocked()
         return self._send_stop_tcp_8080()
 

@@ -239,7 +239,11 @@ export const MotionControl: React.FC = () => {
   }, [activeCmd, controlTab, jogFrame, jogHoverPreview, jogStepDeg, maxJogStepDeg, status.connected, status.joints_deg, targetJoints]);
 
   const blockReason = (kind: 'movej' | 'jog' | 'movel'): string | null => {
+    if (!backendReachable) return 'Backend unavailable. Motion status will refresh after reconnect.';
     if (!status.connected) return 'Connect to the robot first.';
+    if (activeCmd?.command_type === 'set_gripper' && activeCmd.lifecycle_state === 'executing') {
+      return 'Waiting for gripper completion feedback.';
+    }
     if (activeCmd) return 'Another command is in progress.';
     if (kind === 'movel' && isMock) return 'Cartesian MoveL is available on physical FAIRINO only.';
     if (!isMock) {
@@ -414,10 +418,13 @@ export const MotionControl: React.FC = () => {
         requested_speed_pct: 50,
         target: { gripper_index: gripperIndex, gripper_pos_pct: clamped, gripper_force_pct: force },
       });
-      const exec = await robotApi.approveMotionRequest(res.command.command_id);
+      const { command } = await robotApi.approveMotionRequest(res.command.command_id);
+      const accepted = command.lifecycle_state === 'executing' || command.lifecycle_state === 'completed';
       setFeedback({
-        tone: 'ok',
-        msg: `Gripper ID ${gripperIndex} → ${clamped}% (force ${force}%, ${exec.command.lifecycle_state}).`,
+        tone: accepted ? 'ok' : 'err',
+        msg: accepted
+          ? `Gripper ID ${gripperIndex} → ${clamped}% requested. See the live command status below.`
+          : command.error_message || `Gripper command ended with status: ${command.lifecycle_state}.`,
       });
     });
   };
@@ -472,7 +479,7 @@ export const MotionControl: React.FC = () => {
       const res = await robotApi.stopMockMotion();
       setTargetDirty(false);
       setPoseDirty(false);
-      setFeedback({ tone: 'ok', msg: res.message });
+      setFeedback({ tone: res.outcome === 'unknown' ? 'err' : 'ok', msg: res.message });
       addAppEvent(res.message, 'WEB');
     });
   };

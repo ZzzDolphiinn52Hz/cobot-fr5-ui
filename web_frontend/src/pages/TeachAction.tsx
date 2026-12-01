@@ -17,6 +17,7 @@ import {
 } from 'lucide-react';
 import { RobotScene } from '../digital_twin/RobotScene';
 import { robotApi } from '../services/robotApi';
+import { stopFeedback } from '../services/stopFeedback';
 import { useRobotStore } from '../stores/robotStore';
 import type { ActionStep, TeachActionItem } from '../types/robot';
 
@@ -39,6 +40,7 @@ export const TeachAction: React.FC = () => {
   const [steps, setSteps] = useState<ActionStep[]>([]);
   const [selectedStepId, setSelectedStepId] = useState<string | null>(null);
   const [loopCount, setLoopCount] = useState<number>(1);
+  const [operatorToken, setOperatorToken] = useState('');
   const [feedback, setFeedback] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
 
   // Inline Gripper step drawer state (ELGPS40-100: ID 2, 0% = Open, 100% = Close)
@@ -133,7 +135,7 @@ export const TeachAction: React.FC = () => {
       const runNextStep = () => {
         if (simCancelRef.current) return;
         if (stepIdx >= stepsToSim.length) {
-          setSimStatusText('Simulation hoàn tất — tất cả bước đã được kiểm chứng trên 3D.');
+          setSimStatusText('Đã phát xong preview 3D. Preview chưa đánh giá va chạm, vùng làm việc hoặc quỹ đạo thực.');
           setSimRunning(false);
           setSimStepIndex(null);
           return;
@@ -264,7 +266,7 @@ export const TeachAction: React.FC = () => {
   });
 
   const runActionMutation = useMutation({
-    mutationFn: () => robotApi.runAction(actionName.trim() || 'untitled', steps, loopCount),
+    mutationFn: () => robotApi.runAction(actionName.trim() || 'untitled', steps, loopCount, operatorToken),
     onSuccess: () => {
       stopSimulation();
       queryClient.invalidateQueries({ queryKey: ['action-runner-status'] });
@@ -277,10 +279,10 @@ export const TeachAction: React.FC = () => {
 
   const stopActionMutation = useMutation({
     mutationFn: () => robotApi.stopAction(),
-    onSuccess: () => {
+    onSuccess: ({ runner }) => {
       stopSimulation();
       queryClient.invalidateQueries({ queryKey: ['action-runner-status'] });
-      setFeedback({ type: 'ok', text: 'Đã gửi lệnh STOP khẩn cấp.' });
+      setFeedback({ type: runner.stop_outcome === 'unknown' ? 'err' : 'ok', text: stopFeedback[runner.stop_outcome] });
     },
     onError: (err: unknown) => {
       setFeedback({ type: 'err', text: err instanceof Error ? err.message : 'Gửi lệnh STOP thất bại.' });
@@ -526,7 +528,7 @@ export const TeachAction: React.FC = () => {
             <div>
               <h2 className="text-[15px] font-bold text-[#172B43]">Teach by Demonstration</h2>
               <p className="text-xs text-[#64748B]">
-                Kéo tay robot đến từng vị trí, bấm ghi Pose (MoveJ) & Gripper rồi kiểm chứng bằng 3D Simulation.
+                Ghi Pose (MoveJ) và Gripper, rồi xem trước chuỗi bằng Simulation 3D.
               </p>
             </div>
             {runner?.drag_teach && (
@@ -889,6 +891,16 @@ export const TeachAction: React.FC = () => {
 
           {/* Execution & Simulation Footer */}
           <div className="border-t border-[#F1F5F9] pt-4 space-y-3">
+            <label className="flex items-center gap-2 text-xs text-[#475569]">
+              Khóa phê duyệt
+              <input
+                className="rounded border border-[#E2E8F0] px-2 py-1"
+                type="password"
+                autoComplete="off"
+                value={operatorToken}
+                onChange={(event) => setOperatorToken(event.target.value)}
+              />
+            </label>
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex items-center gap-1.5 text-xs">
                 <span className="font-semibold text-[#64748B]">Loop:</span>

@@ -157,7 +157,7 @@ def create_app(
         try:
             yield
         finally:
-            action_runner.stop()
+            container.stop_control()
             telemetry.stop()
             await ws_manager.close_all()
             if bridge is not None:
@@ -182,7 +182,7 @@ def create_app(
             allow_origins=web_cfg['cors_origins'],
             allow_credentials=False,
             allow_methods=['GET', 'POST', 'DELETE', 'OPTIONS'],
-            allow_headers=['Content-Type', 'X-Request-ID'],
+            allow_headers=['Content-Type', 'X-Request-ID', 'X-Operator-Approval'],
         )
 
     @app_instance.middleware('http')

@@ -15,6 +15,7 @@ class MockDriver(RobotInterface):
         self.connected = False
         self.joints = (0.0,) * 6
         self.gripper = 'unknown'
+        self._gripper_position_pct: int | None = None
         self.speed_override_pct = 20.0
         self.enabled = True
         self._sim_motion: dict[str, Any] | None = None
@@ -86,6 +87,9 @@ class MockDriver(RobotInterface):
             joints_deg=self.joints if self.connected else None,
             tcp_mm_deg=None,
             gripper=self.gripper,
+            gripper_motion_status=1 if self._gripper_position_pct is not None else None,
+            gripper_position_pct=self._gripper_position_pct,
+            gripper_fault=0,
             motion_supported=self.connected,
             note='Simulation only; no FK, collision, dynamics, physical movement, or safety validation.',
             robot_mode='simulation',
@@ -185,6 +189,7 @@ class MockDriver(RobotInterface):
         self._require()
         p = max(0, min(100, int(round(float(pos_pct)))))
         self.gripper = 'open' if p == 0 else ('closed' if p == 100 else f'{p}%')
+        self._gripper_position_pct = p
         return 0
 
     def stop(self):

@@ -1,24 +1,28 @@
 # Project Status — FAIRINO FR5 Control Center
 
-**Last Updated:** 2026-11-27  
-**Current Phase:** Phase 3.3 (Supervised Joint Jog, Teach Point Replay & Stationary Euler Check) Complete — Ready for Operator Hardware Verification
+Cập nhật **01/12/2026**. Phase 3.4 và Phase 4 đã được Project Owner xác nhận hoạt động. Phase 4.1 xử lý approval AI/MCP, phản hồi STOP, điều kiện hoàn thành gripper và nội dung preview 3D.
 
-## Phase Summary
+## Tiến độ theo phase
 
-| Phase | Scope | Status |
+| Phase | Kết quả chính | Kiểm chứng ghi nhận tại thời điểm bàn giao |
 | --- | --- | --- |
-| Phase 1–2.5 | Python Core, URDF/STL 3D Digital Twin, FastAPI Backend + WebSocket, React/Three.js Web Frontend (6 HMI routes) | Complete |
-| Phase 2.6 | Authentication, RBAC & Multi-user Access Management | Deferred by Project Owner |
-| Phase 3.1 | Motion Control Foundation (`FAIRINO_MOTION_API_REFERENCE.md`, `MOTION_CONTROL_ARCHITECTURE.md`, 11-state `MotionManager`, `MockDriver` motion simulation, `/api/v1/motion/*`) | Complete |
-| Phase 3.2 | Supervised `MoveJ` & Preemptible Out-of-Band Stop (`TCP 8080` `StopMove`, `_BoundedXMLRPCTransport` non-blocking `MoveJ(blendT=0)`, CNDE `frame_cnt` liveliness, `verify-stationary` endpoint, `max_step_deg` & `max_speed_pct` dual-gated interlocks) | Complete (Real FR5 `MoveJ` + `StopMove` Verified) |
-| Phase 3.3 | Supervised Joint Jog (`StartJOG ref=0` / `StopJOG` / `ImmStopJOG`, `<= 5°`), Teach Point `MoveJ` Replay (same-driver provenance & `<= max_teach_step_deg`), Stationary Euler Convention Check (`extrinsic_xyz` vs `intrinsic_zyx` via `compare_fk_vs_sdk_pose`), Web UI (`MotionControl`, `TeachPoints`) | Complete (Python 63/63 + Frontend Vitest Verified; Pending Hardware Acceptance) |
+| 1–2.2 | Python/PySide6 HMI, lớp `RobotInterface`, Mock/Fairino drivers, telemetry, Teach Points và LocalBridge MCP cho yêu cầu mock. | Hình thành nền tảng desktop và chế độ đọc telemetry. |
+| 2.3 | Digital Twin Qt từ URDF/STL, forward kinematics, pose/TCP trail, nội suy hiển thị, polling tách khỏi render. Hoàn thiện bố cục Industrial HMI và hiệu năng viewport. | Python 35/35 ở bản đầu và 37/37 sau UI polish, gồm Qt offscreen và fake SDK. Kiểm tra hiển thị trên GPU desktop thật còn mở tại thời điểm bàn giao. |
+| 2.4 | FastAPI headless, SDK worker dùng chung, `RobotStateCache`, REST, WebSocket chỉ đọc, phục vụ URDF/STL và tái sử dụng LocalBridge. | Python 46/46 trước tối ưu wakeup cuối phase, kèm benchmark WebSocket nhiều client trên mock. |
+| 2.5 | React/TypeScript/Three.js Web HMI, WebSocket dùng chung, Live Digital Twin, Teach Points và production SPA serving. | Python 48/48, Vitest 16/16, typecheck/lint/build và smoke test Chrome headless với mock. [Hướng dẫn Web HMI](WEB_FRONTEND_GUIDE.md) |
+| 2.6 | Authentication, RBAC và quản lý nhiều người dùng. | Deferred theo quyết định của Project Owner. |
+| 3.1 | `MotionManager` với lifecycle 11 trạng thái, motion API, TTL và approval theo `command_id`, interlocks và MoveJ mô phỏng trên `MockDriver`. | Python 56/56, Vitest 17/17. [Kiến trúc motion](MOTION_CONTROL_ARCHITECTURE.md) |
+| 3.2 | Supervised MoveJ, stationary verification, kiểm tra CNDE/soft limits và software StopMove out-of-band. | Python 60/60, Vitest 17/17. Trạng thái dự án trước đây ghi nhận MoveJ và StopMove đã được kiểm tra trên FR5. |
+| 3.3 | Supervised Joint Jog, Teach Point replay theo driver, kiểm tra quy ước Euler và cập nhật Motion Control/Teach Points. | Python 63/63, Vitest 18/18 và build. Báo cáo phase lúc bàn giao ghi hardware acceptance riêng còn chờ. |
+| 3.4 | Mở thêm MoveL, Cartesian Jog, servo/reset, ELGPS40-100 gripper ID 2 và F/T telemetry. Bổ sung Hand-Guide, `ActionRunner`, Teach Action và preview 3D. | Python 67/67, Vitest 18/18, typecheck/lint/build theo báo cáo phase. Project Owner xác nhận hoạt động. |
+| 4 | AI Assistant, LLM tool calling, plan preview và Approve & Run trong Web HMI, bổ sung REST-backed tools cho MCP stdio. | Project Owner xác nhận hoạt động. Audit sau phase ghi nhận Python 68/68, Vitest 18/18, typecheck/lint/build trên môi trường cô lập. [Báo cáo audit](POST_PHASE_4_ARCHITECTURE_SAFETY_AUDIT.md) |
+| 4.1 | External MCP tạo proposal. Backend duyệt snapshot có TTL và chỉ dùng một lần. HMI dùng khóa người vận hành cho sequence vật lý. Cập nhật software STOP, gripper feedback và mô tả preview. Feedback gripper xử lý bất đồng giữa SDK pass-through và CNDE bằng cách yêu cầu trạng thái hoàn tất cùng vị trí thực khớp mục tiêu. | Python 80/80 khi chạy lại test bridge bị Windows ngắt socket, Vitest 18/18, typecheck/lint/build trên môi trường cô lập. Hardware acceptance cho Phase 4.1 còn mở. [Hướng dẫn vận hành](WEB_FRONTEND_GUIDE.md#phase-41--phê-duyệt-teach-action-và-kế-hoạch-aimcp) |
 
-## Safety Constraints Active
+## Trạng thái vận hành và việc còn mở
 
-- Default config (`config/robot_config.yaml`) remains `read_only: true`, `motion.physical_movej_enabled: false`, and `motion.physical_jog_enabled: false`.
-- `MoveL`, Cartesian Jog (`StartJOG ref!=0`), `RobotEnable`, `ResetAllError`, and `Gripper` remain strictly disabled.
-- Supervised physical `MoveJ` / `TeachPoint` replay requires explicit `physical_movej_enabled: true`; physical Joint Jog additionally requires `physical_jog_enabled: true`; both require `read_only: false` and per-session `POST /api/v1/motion/verify-stationary`.
+- Cấu hình mặc định dùng `driver: mock` và `read_only: true`. Physical MoveJ, MoveL, Jog và service controls đều tắt mặc định. Web launcher bind loopback. [Cấu hình mặc định](config/robot_config.yaml)
+- Kế hoạch Internal AI và External MCP đều cần thao tác **Approve & Run**. Backend thực thi snapshot theo plan ID và từ chối kế hoạch hết hạn, đã dùng hoặc thuộc phiên robot trước. Khóa phê duyệt cục bộ bảo vệ đường chạy sequence vật lý. Authentication và RBAC diện rộng vẫn thuộc Phase 2.6.
+- Phase 4.1 xác nhận software STOP theo feedback trục và chờ feedback gripper trước khi tiến bước. Phối hợp quyền điều khiển xuyên suốt sequence và xử lý transport khi mất phản hồi vẫn cần rà theo roadmap. Simulation là preview nội suy góc khớp. [Remediation roadmap](POST_PHASE_4_ARCHITECTURE_SAFETY_AUDIT.md#8-remediation-roadmap)
+- Kết quả kiểm thử phần mềm, xác nhận vận hành do Project Owner cung cấp và chứng nhận functional safety là các mức bằng chứng riêng. Audit sử dụng MockDriver/fake SDK, chưa lặp lại hardware acceptance. [Final assessment](POST_PHASE_4_ARCHITECTURE_SAFETY_AUDIT.md#9-final-assessment)
 
-## Next Gate
-
-Operator runs Stage A (**Stationary Euler Check** in `READ ONLY`) followed by Stage B (**Supervised Joint Jog `<= 1°–2°`**) and Stage C (**Teach Point `MoveJ` Replay** on `fairino`-captured point within `max_teach_step_deg`) per `PHASE_3_3_REPORT.md` on `192.168.58.2`.
+Các số liệu lịch sử được trích từ báo cáo từng phase. Bản gốc của tám báo cáo từ Phase 2.3 đến 3.4 có trong Git tại commit `2a034a12782808a817fa6789b81d9e14d1088761`. Xem [README](README.md), [API documentation](API_DOCUMENTATION.md) và [FAIRINO motion API reference](FAIRINO_MOTION_API_REFERENCE.md) để tra cứu hướng dẫn và hợp đồng kỹ thuật.

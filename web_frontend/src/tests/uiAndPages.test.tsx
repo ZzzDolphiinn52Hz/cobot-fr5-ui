@@ -157,7 +157,17 @@ describe('Industrial HMI Components & Safety-Locked Pages', () => {
     expect(screen.getByRole('button', { name: /Cartesian MoveL/i })).toBeDisabled();
   });
 
-  it('renders Phase 4 AI / MCP Copilot with Human-in-the-loop safety and provider setup', async () => {
+  it('reviews pending MCP steps and previews them without dispatching', async () => {
+    const mcpPlans = vi.spyOn(robotApi, 'listMcpPlans').mockResolvedValue({ plans: [{
+      plan_id: 'mock-plan-id',
+      source: 'mcp',
+      expires_in_sec: 60,
+      name: 'Pending from MCP',
+      summary: 'A saved action',
+      loop_count: 1,
+      steps: [{ id: 'wait-1', type: 'wait', label: 'Wait', wait_sec: 0.1 }],
+    }] });
+    const execute = vi.spyOn(robotApi, 'executeAiPlan');
     const aiCfgSpy = vi.spyOn(robotApi, 'getAiConfig').mockResolvedValue({
       request_id: 'req-ai-cfg',
       config: {
@@ -193,8 +203,18 @@ describe('Industrial HMI Components & Safety-Locked Pages', () => {
     expect(screen.getByText(/FR5 AI \/ MCP Copilot/i)).toBeInTheDocument();
     expect(screen.getByText(/Human-in-the-loop/i)).toBeInTheDocument();
     await waitFor(() => expect(screen.getByText('get_robot_status')).toBeInTheDocument());
+    expect(await screen.findByText('Proposed Plan: Pending from MCP')).toBeInTheDocument();
+    const animationFrame = vi.spyOn(window, 'requestAnimationFrame').mockImplementation((callback) =>
+      window.setTimeout(() => callback(performance.now() + 200), 0),
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Simulate 3D' }));
+    expect(await screen.findByText(/Preview chưa đánh giá va chạm/)).toBeInTheDocument();
+    expect(execute).not.toHaveBeenCalled();
     aiCfgSpy.mockRestore();
     runnerSpy.mockRestore();
+    mcpPlans.mockRestore();
+    execute.mockRestore();
+    animationFrame.mockRestore();
   });
 
   it('guards TeachPoints Move to Position by driver provenance and Read-Only lock', async () => {

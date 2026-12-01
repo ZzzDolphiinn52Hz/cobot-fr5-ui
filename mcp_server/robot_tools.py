@@ -91,26 +91,17 @@ def list_teach_actions() -> dict:
 
 @mcp.tool()
 def run_teach_action(action_name: str, loop_count: int = 1) -> dict:
-    """Run a saved Teach Action sequence by name (only when local hardware/mock unlock is enabled)."""
-    listed = _api_call('/api/v1/actions')
-    if 'error' in listed:
-        return listed
-    match = next(
-        (a for a in listed.get('actions', []) if str(a.get('name', '')).casefold() == action_name.strip().casefold()),
-        None,
-    )
-    if not match:
-        return {'error': f'Teach Action "{action_name}" not found.'}
+    """Propose a saved Teach Action for operator approval in the AI/MCP HMI."""
     return _api_call(
-        '/api/v1/actions/runner/run',
+        '/api/v1/actions/runner/propose',
         method='POST',
-        payload={'name': match['name'], 'steps': match['steps'], 'loop_count': max(0, int(loop_count))},
+        payload={'name': action_name, 'loop_count': loop_count},
     )
 
 
 @mcp.tool()
 def stop_robot() -> dict:
-    """Immediately trigger emergency out-of-band STOP on the FR5 robot and active Teach Action runner."""
+    """Request a software stop and cancel the active sequence. Check the returned outcome."""
     return _api_call('/api/v1/actions/runner/stop', method='POST')
 
 

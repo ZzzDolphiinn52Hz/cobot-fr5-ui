@@ -32,6 +32,8 @@ class RobotService:
         self._last_received_monotonic = None
         self._sample_times = deque(maxlen=30)
         self._last_read_duration_ms = None
+        self._next_gripper_feedback_at = 0.0
+        self.connection_epoch = 0
 
     def _expire(self):
         if self.pending and time.monotonic() >= self.deadline:
@@ -47,6 +49,7 @@ class RobotService:
     def connect(self):
         with self.lock:
             self.driver.connect()
+            self.connection_epoch += 1
             self._last_status = None
             self._last_received_monotonic = None
             self._sample_times.clear()
@@ -55,6 +58,7 @@ class RobotService:
 
     def disconnect(self):
         with self.lock:
+            self.connection_epoch += 1
             if self.pending:
                 self._finish('cancelled', 'Disconnected')
             self.motion_manager.on_disconnect()
@@ -106,6 +110,7 @@ class RobotService:
             else:
                 self._sample_times.clear()
             decorated = self._decorate(status, read_duration_ms=duration_ms)
+            self._read_gripper_feedback(decorated)
             self._last_status = dict(decorated)
             return decorated
         except Exception as exc:
@@ -119,6 +124,21 @@ class RobotService:
             cached['sample_rate_hz'] = 0.0
             cached['diagnostics'] = tuple(cached.get('diagnostics') or ()) + (f'Latest read failed: {exc}',)
             return cached
+
+    def _read_gripper_feedback(self, status: dict) -> None:
+        if not status['connected'] or status['stale'] or time.monotonic() < self._next_gripper_feedback_at:
+            return
+        read = getattr(self.driver, 'read_gripper_motion_feedback', None)
+        if not callable(read) or not self.motion_manager.needs_gripper_feedback(status):
+            return
+        self._next_gripper_feedback_at = time.monotonic() + 0.5
+        try:
+            feedback = read()
+        except Exception as exc:
+            status['diagnostics'] = tuple(status['diagnostics']) + (f'Gripper feedback unavailable: {type(exc).__name__}',)
+        else:
+            if feedback is not None:
+                status['gripper_motion_feedback'] = feedback
 
     def get_status(self, fast=False):
         with self.lock:
@@ -251,7 +271,7 @@ class RobotService:
             snap = self._fresh_status_for_motion()
             return self.motion_manager.request_command(req, snap).model_dump()
 
-    def approve_motion(self, command_id: str) -> dict:
+    def approve_motion(self, command_id: str, dispatch_allowed=None) -> dict:
         with self.lock:
             snap = self._fresh_status_for_motion()
 
@@ -347,9 +367,8 @@ class RobotService:
                     f'Command {cmd.command_type!r} on driver={active_driver!r} is disabled in Phase 3.2.'
                 )
 
-            record = self.motion_manager.approve_command(command_id, snap, _execute)
+            record = self.motion_manager.approve_command(command_id, snap, _execute, dispatch_allowed)
             post = self._fresh_status_for_motion()
-            self.motion_manager.refresh_from_status(post)
             try:
                 return self.motion_manager.get_command(record.command_id, post)
             except Exception:

@@ -162,10 +162,17 @@ async def stop_motion(
     unlocked = _any_physical_motion_unlocked(container.config)
     container.authorizer.authorize_motion_control(ctx, container.config['driver'], physical_unlocked=unlocked)
     # Run out-of-band directly without waiting behind HeadlessTelemetryService serialized worker.
-    cmd = await asyncio.to_thread(container.service.stop_motion_oob)
+    result = await asyncio.to_thread(container.stop_control)
+    outcome = result['stop_outcome']
     return MotionStopResponse(
         request_id=ctx.request_id,
-        stopped=True,
-        message='Out-of-band software stop issued.' if cmd else 'No active motion; stop probe issued.',
-        command=cmd,
+        stopped=outcome == 'confirmed',
+        outcome=outcome,
+        message={
+            'confirmed': 'Telemetry confirmed that the robot axes stopped.',
+            'cancelled_pending': 'Pending motion cancelled before dispatch.',
+            'unknown': 'Software stop outcome is unknown. Check the robot and controller.',
+            'requested': 'Software stop requested. Hardware stop is not yet confirmed.',
+        }[outcome],
+        command=result['stop_command'],
     )

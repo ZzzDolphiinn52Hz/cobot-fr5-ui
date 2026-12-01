@@ -2,12 +2,15 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+import hmac
+import os
 import time
 from typing import Any
 
 from fastapi import HTTPException, Request, status
 
 from backend.local_bridge import LocalBridge
+from backend.plan_approval import PlanApprovalQueue
 from backend.robot_service import RobotService
 from backend.state_cache import RobotStateCache
 from backend.telemetry_service import HeadlessTelemetryService
@@ -105,7 +108,31 @@ class AppContainer:
         self.action_runner = action_runner
         self.ai_assistant = ai_assistant
         self.authorizer = CommandAuthorizer()
+        self.plan_approvals = PlanApprovalQueue(service.ttl)
+        self._operator_token = os.environ.get('FR5_OPERATOR_APPROVAL_TOKEN', '')
+        self._stop_generation = 0
         self.started_monotonic = time.monotonic()
+
+    def authorize_operator(self, token: str) -> None:
+        if not self._operator_token and self.config['driver'] == 'mock':
+            return
+        if len(self._operator_token) < 24:
+            raise HTTPException(status_code=403, detail='Physical sequence approval requires a configured operator credential.')
+        if not hmac.compare_digest(token.encode('utf-8'), self._operator_token.encode('utf-8')):
+            raise HTTPException(status_code=403, detail='Invalid operator approval credential.')
+
+    def plan_context(self) -> tuple:
+        return (
+            self.config['driver'],
+            self.service.motion_manager.robot_id,
+            self.service.connection_epoch,
+            self._stop_generation,
+        )
+
+    def stop_control(self) -> dict:
+        self._stop_generation += 1
+        self.plan_approvals.invalidate()
+        return self.action_runner.stop()
 
 
 def get_container(request: Request) -> AppContainer:

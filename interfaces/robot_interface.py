@@ -44,6 +44,10 @@ class RobotStatus:
     telemetry_source: str | None = None
     read_duration_ms: float | None = None
     end_to_end_latency: str = 'unknown'
+    controller_frame: int | None = None
+    gripper_motion_status: int | None = None
+    gripper_position_pct: int | None = None
+    gripper_fault: int | None = None
 
 
 class RobotInterface(ABC):

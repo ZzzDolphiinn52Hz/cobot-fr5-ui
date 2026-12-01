@@ -302,6 +302,7 @@ class MotionDecisionRequest(BaseModel):
 class MotionStopResponse(BaseModel):
     request_id: str
     stopped: bool
+    outcome: Literal['confirmed', 'cancelled_pending', 'unknown', 'requested']
     message: str
     command: MotionCommandRecord | None = None
 

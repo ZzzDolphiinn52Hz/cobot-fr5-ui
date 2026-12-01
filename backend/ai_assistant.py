@@ -5,7 +5,7 @@ Safety architecture:
 - Motion / Gripper tools NEVER execute hardware directly from the LLM. They produce a structured
   `proposed_plan` (list of ActionStep dicts) that the operator can 3D-Simulate and explicitly
   Approve & Run in the Web UI.
-- `stop_robot_immediately` is the only immediate hardware action (safe emergency stop).
+- `stop_robot_immediately` requests a software stop and reports the observed outcome.
 """
 from __future__ import annotations
 
@@ -23,13 +23,14 @@ from pydantic import BaseModel, ConfigDict, Field
 
 
 DEFAULT_SYSTEM_PROMPT = """You are the FR5 Industrial Cobot AI Assistant inside FR5 Control Center.
-You help operators monitor the FAIRINO FR5 robot, inspect Teach Points, Teach Actions, and 6-axis Force/Torque sensor telemetry, and compose safe action plans.
+You help operators monitor the FAIRINO FR5 robot, inspect Teach Points, Teach Actions, and 6-axis Force/Torque sensor telemetry, and compose proposed action plans.
 
 CRITICAL SAFETY RULES:
 1. NEVER invent raw joint angles from scratch. Always call `list_teach_points` or `list_teach_actions` first and reference saved point/action names.
 2. Gripper ELGPS40-100 uses ID 2 with polarity: 0% = Open, 100% = Close.
 3. Motion and gripper tools only PROPOSE a plan for the operator to inspect in 3D Simulation and manually Approve & Run. Always explain clearly what the proposed plan will do.
-4. Reply concisely in the same language as the user (Vietnamese or English).
+4. 3D playback is a visual preview. Do not claim it validates safety. Report a stop as confirmed only when the tool returns a confirmed outcome.
+5. Reply concisely in the same language as the user (Vietnamese or English).
 """
 
 
@@ -144,7 +145,7 @@ MCP_TOOL_SPECS: list[dict[str, Any]] = [
     },
     {
         'name': 'stop_robot_immediately',
-        'description': 'Immediately trigger emergency OOB stop on the robot and stop any running action sequence.',
+        'description': 'Request a software stop and cancel any running action sequence. Report the returned outcome.',
         'parameters': {'type': 'object', 'properties': {}},
     },
 ]
@@ -289,8 +290,8 @@ class AIAssistantService:
             }
 
         if tool_name == 'stop_robot_immediately':
-            st = container.action_runner.stop()
-            return {'stopped': True, 'runner': st}
+            st = container.stop_control()
+            return {'stopped': st['stop_outcome'] == 'confirmed', 'stop_outcome': st['stop_outcome'], 'runner': st}
 
         if tool_name == 'propose_run_teach_action':
             req_name = str(args.get('action_name') or '').strip()
@@ -598,7 +599,7 @@ class AIAssistantService:
         if any(k in low for k in ['dừng', 'stop', 'khẩn cấp', 'halt']):
             res = self._execute_tool('stop_robot_immediately', {}, container, proposed_holder)
             tool_log.append({'tool': 'stop_robot_immediately', 'args': {}, 'result': res})
-            return 'Đã kích hoạt lệnh STOP khẩn cấp dừng robot ngay lập tức.'
+            return 'Kết quả yêu cầu dừng phần mềm: ' + res['stop_outcome'] + '. Kiểm tra phản hồi robot và bộ điều khiển.'
 
         if any(k in low for k in ['lực', 'force', 'cảm biến']):
             res = self._execute_tool('get_force_sensor', {}, container, proposed_holder)
@@ -625,7 +626,7 @@ class AIAssistantService:
                 if a['name'].lower() in low:
                     res = self._execute_tool('propose_run_teach_action', {'action_name': a['name'], 'loop_count': 1}, container, proposed_holder)
                     tool_log.append({'tool': 'propose_run_teach_action', 'args': {'action_name': a['name']}, 'result': res})
-                    return f'Tôi đã chuẩn bị chuỗi hành động **{a["name"]}** ({a["step_count"]} bước). Bạn hãy bấm **Simulate 3D** để kiểm chứng trước khi bấm **Approve & Run**.'
+                    return f'Tôi đã chuẩn bị chuỗi hành động **{a["name"]}** ({a["step_count"]} bước). Dùng **Simulate 3D** để xem trước rồi quyết định có chạy hay không.'
             names = [a['name'] for a in acts.get('actions', [])]
             return f'Hiện có {len(names)} Teach Actions đã lưu: {", ".join(names) if names else "(chưa có)"}.'
 
