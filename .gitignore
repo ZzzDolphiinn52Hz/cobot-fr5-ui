@@ -6,3 +6,4 @@ web_frontend/node_modules/
 web_frontend/dist/
 *.tsbuildinfo
 .vscode/
+.claude/
