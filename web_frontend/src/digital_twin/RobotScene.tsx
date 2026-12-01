@@ -97,6 +97,7 @@ export function RobotScene({
   const showTrail = useUiStore((s) => s.showTrail);
   const showBaseAxes = useUiStore((s) => s.showBaseAxes);
   const showGrid = useUiStore((s) => s.showGrid);
+  const showWorkbench = useUiStore((s) => s.showWorkbench);
   const smoothMotion = useUiStore((s) => s.smoothMotion);
   const fullscreenViewport = useUiStore((s) => s.fullscreenViewport);
   const togglePref = useUiStore((s) => s.togglePref);
@@ -198,6 +199,7 @@ export function RobotScene({
                   ['showTcpMarker', 'TCP Marker', showTcpMarker],
                   ['showTrail', 'TCP Trail', showTrail],
                   ['showBaseAxes', 'Base XYZ Frame', showBaseAxes],
+                  ['showWorkbench', 'Workbench & Base Plate', showWorkbench],
                   ['showGrid', 'Ground Grid', showGrid],
                   ['smoothMotion', 'Smooth Motion', smoothMotion],
                 ] as const

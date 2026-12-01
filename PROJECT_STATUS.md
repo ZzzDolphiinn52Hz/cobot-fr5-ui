@@ -1,6 +1,6 @@
 # Project Status — FAIRINO FR5 Control Center
 
-Cập nhật **01/12/2026**. Phase 3.4 và Phase 4 đã được Project Owner xác nhận hoạt động. Phase 4.1 xử lý approval AI/MCP, phản hồi STOP, điều kiện hoàn thành gripper và nội dung preview 3D.
+Cập nhật **02/12/2026**. Phase 3.4 và Phase 4 đã được Project Owner xác nhận hoạt động. Phase 4.1 xử lý approval AI/MCP, phản hồi STOP, điều kiện hoàn thành gripper và nội dung preview 3D.
 
 ## Tiến độ theo phase
 
@@ -16,7 +16,7 @@ Cập nhật **01/12/2026**. Phase 3.4 và Phase 4 đã được Project Owner x
 | 3.3 | Supervised Joint Jog, Teach Point replay theo driver, kiểm tra quy ước Euler và cập nhật Motion Control/Teach Points. | Python 63/63, Vitest 18/18 và build. Báo cáo phase lúc bàn giao ghi hardware acceptance riêng còn chờ. |
 | 3.4 | Mở thêm MoveL, Cartesian Jog, servo/reset, ELGPS40-100 gripper ID 2 và F/T telemetry. Bổ sung Hand-Guide, `ActionRunner`, Teach Action và preview 3D. | Python 67/67, Vitest 18/18, typecheck/lint/build theo báo cáo phase. Project Owner xác nhận hoạt động. |
 | 4 | AI Assistant, LLM tool calling, plan preview và Approve & Run trong Web HMI, bổ sung REST-backed tools cho MCP stdio. | Project Owner xác nhận hoạt động. Audit sau phase ghi nhận Python 68/68, Vitest 18/18, typecheck/lint/build trên môi trường cô lập. [Báo cáo audit](POST_PHASE_4_ARCHITECTURE_SAFETY_AUDIT.md) |
-| 4.1 | External MCP tạo proposal. Backend duyệt snapshot có TTL và chỉ dùng một lần. HMI dùng khóa người vận hành cho sequence vật lý. Cập nhật software STOP, gripper feedback và mô tả preview. Feedback gripper xử lý bất đồng giữa SDK pass-through và CNDE, đồng thời đọc trực tiếp vị trí có timeout ngắn để xác nhận thay đổi và đích đến khi CNDE cập nhật chậm. | Python 81/81, Vitest 18/18, typecheck/lint/build trên môi trường cô lập. Hardware acceptance cho Phase 4.1 còn mở. [Hướng dẫn vận hành](WEB_FRONTEND_GUIDE.md#phase-41--phê-duyệt-teach-action-và-kế-hoạch-aimcp) |
+| 4.1 | External MCP tạo proposal. Backend duyệt snapshot có TTL và chỉ dùng một lần. HMI yêu cầu thao tác Approve & Run cho sequence vật lý. Cập nhật software STOP, gripper feedback và mô tả preview. Feedback gripper xử lý bất đồng giữa SDK pass-through và CNDE, đồng thời đọc trực tiếp vị trí có timeout ngắn để xác nhận thay đổi và đích đến khi CNDE cập nhật chậm. | Python 81/81, Vitest 23/23, typecheck/lint/build. Hardware acceptance cho Phase 4.1 còn mở. [Hướng dẫn vận hành](WEB_FRONTEND_GUIDE.md#phase-41--phê-duyệt-teach-action-và-kế-hoạch-aimcp) |
 | 4.2.1 | Chuẩn hóa môi trường phát triển Windows tái lập được: tách `requirements-runtime*.txt` & `requirements-dev*.txt` (khóa đủ 47 gói gồm `python-mbedtls`), tạo `environment.json`, `deployment/setup_dev.ps1`, `deployment/check_environment.ps1` và [DEPLOYMENT_GUIDE.md](DEPLOYMENT_GUIDE.md). | `pip check` sạch, Python 81/81, Vitest 18/18, typecheck/lint/build, kiểm chứng cài đặt sạch & lặp lại trên thư mục cô lập có dấu cách. Di chuyển sang máy công ty (Phase 4.2.2) và đóng gói phát hành (Phase 4.2.3) còn mở. [Báo cáo Phase 4.2.1](PHASE_4_2_1_REPORT.md) |
 
 ## Trạng thái vận hành và việc còn mở

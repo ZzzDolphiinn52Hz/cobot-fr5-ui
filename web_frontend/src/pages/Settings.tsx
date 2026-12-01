@@ -8,6 +8,7 @@ export const Settings: React.FC = () => {
   const systemInfo = useRobotStore((s) => s.systemInfo);
   const status = useRobotStore((s) => s.status);
   const showGrid = useUiStore((s) => s.showGrid);
+  const showWorkbench = useUiStore((s) => s.showWorkbench);
   const showBaseAxes = useUiStore((s) => s.showBaseAxes);
   const showFlangeAxes = useUiStore((s) => s.showFlangeAxes);
   const showTcpMarker = useUiStore((s) => s.showTcpMarker);
@@ -75,6 +76,7 @@ export const Settings: React.FC = () => {
           {(
             [
               ['showGrid', 'Show Floor Reference Grid', showGrid],
+              ['showWorkbench', 'Show Workbench & Mounting Plate', showWorkbench],
               ['showBaseAxes', 'Show Base Frame Triad (X/Y/Z)', showBaseAxes],
               ['showFlangeAxes', 'Show FK Flange Triad (T0)', showFlangeAxes],
               ['showTcpMarker', 'Show SDK TCP Crosshair (Position Only)', showTcpMarker],

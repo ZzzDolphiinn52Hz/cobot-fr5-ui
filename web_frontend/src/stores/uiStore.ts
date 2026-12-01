@@ -5,6 +5,7 @@ export type CameraPreset = 'iso' | 'front' | 'side' | 'top';
 interface UiPreferences {
   sidebarCollapsed: boolean;
   showGrid: boolean;
+  showWorkbench: boolean;
   showBaseAxes: boolean;
   showFlangeAxes: boolean;
   showTcpMarker: boolean;
@@ -18,6 +19,7 @@ const PREFS_KEY = 'fr5_web_ui_prefs_v1';
 const DEFAULT_PREFS: UiPreferences = {
   sidebarCollapsed: false,
   showGrid: true,
+  showWorkbench: true,
   showBaseAxes: true,
   showFlangeAxes: true,
   showTcpMarker: true,
@@ -61,7 +63,7 @@ interface UiState extends UiPreferences {
   renderFps: number;
   trailCount: number;
   setSidebarCollapsed: (collapsed: boolean) => void;
-  togglePref: (key: 'showGrid' | 'showBaseAxes' | 'showFlangeAxes' | 'showTcpMarker' | 'showTrail' | 'smoothMotion') => void;
+  togglePref: (key: 'showGrid' | 'showWorkbench' | 'showBaseAxes' | 'showFlangeAxes' | 'showTcpMarker' | 'showTrail' | 'smoothMotion') => void;
   setTrailMaxPoints: (n: 100 | 300 | 600) => void;
   triggerCamera: (action: 'preset' | 'fit' | 'reset' | 'zoomIn' | 'zoomOut', preset?: CameraPreset) => void;
   clearTrail: () => void;
@@ -90,6 +92,7 @@ export const useUiStore = create<UiState>((set, get) => ({
       const next: UiPreferences = {
         sidebarCollapsed,
         showGrid: state.showGrid,
+        showWorkbench: state.showWorkbench,
         showBaseAxes: state.showBaseAxes,
         showFlangeAxes: state.showFlangeAxes,
         showTcpMarker: state.showTcpMarker,
@@ -107,6 +110,7 @@ export const useUiStore = create<UiState>((set, get) => ({
       const next: UiPreferences = {
         sidebarCollapsed: state.sidebarCollapsed,
         showGrid: state.showGrid,
+        showWorkbench: state.showWorkbench,
         showBaseAxes: state.showBaseAxes,
         showFlangeAxes: state.showFlangeAxes,
         showTcpMarker: state.showTcpMarker,
@@ -124,6 +128,7 @@ export const useUiStore = create<UiState>((set, get) => ({
       const next: UiPreferences = {
         sidebarCollapsed: state.sidebarCollapsed,
         showGrid: state.showGrid,
+        showWorkbench: state.showWorkbench,
         showBaseAxes: state.showBaseAxes,
         showFlangeAxes: state.showFlangeAxes,
         showTcpMarker: state.showTcpMarker,

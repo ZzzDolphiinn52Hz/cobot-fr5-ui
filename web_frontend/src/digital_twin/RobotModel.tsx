@@ -1,24 +1,29 @@
-import { useEffect, useMemo, useRef } from 'react';
-import { useFrame } from '@react-three/fiber';
-import * as THREE from 'three';
-import { STLLoader } from 'three/examples/jsm/loaders/STLLoader.js';
-import type { RobotDescriptionResponse } from '../types/robot';
-import { useRobotStore } from '../stores/robotStore';
-import { useUiStore } from '../stores/uiStore';
-import { AxisTriad, TcpCrosshair } from './CoordinateFrames';
-import { JointInterpolator } from './JointInterpolator';
-import { applyCreaseNormals } from './meshNormals';
-import { computeFlangeTransform, computeLinkTransforms, computeVisualMatrix } from './RobotKinematics';
-import { TCPTrail } from './TCPTrail';
+import { useEffect, useMemo, useRef } from "react";
+import { useFrame } from "@react-three/fiber";
+import * as THREE from "three";
+import { STLLoader } from "three/examples/jsm/loaders/STLLoader.js";
+import type { RobotDescriptionResponse } from "../types/robot";
+import { useRobotStore } from "../stores/robotStore";
+import { useUiStore } from "../stores/uiStore";
+import { AxisTriad, TcpCrosshair } from "./CoordinateFrames";
+import { JointInterpolator } from "./JointInterpolator";
+import { applyCreaseNormals } from "./meshNormals";
+import {
+  computeFlangeTransform,
+  computeLinkTransforms,
+  computeVisualMatrix,
+} from "./RobotKinematics";
+import { TCPTrail } from "./TCPTrail";
+import { WORKBENCH_FLOOR_Z_M, Workbench } from "./Workbench";
 
 const LINK_COLORS: Record<string, string> = {
-  base_link: '#DCE3EB',
-  shoulder_link: '#0D9488',
-  upperarm_link: '#EFF3F8',
-  forearm_link: '#EFF3F8',
-  wrist1_link: '#0D9488',
-  wrist2_link: '#0F766E',
-  wrist3_link: '#CBD5E1',
+  base_link: "#DCE3EB",
+  shoulder_link: "#0D9488",
+  upperarm_link: "#EFF3F8",
+  forearm_link: "#EFF3F8",
+  wrist1_link: "#0D9488",
+  wrist2_link: "#0F766E",
+  wrist3_link: "#CBD5E1",
 };
 
 interface LoadedMesh {
@@ -70,8 +75,8 @@ export function RobotModel({
     const loader = new STLLoader();
     const created: LoadedMesh[] = [];
     const ghostMaterial = new THREE.MeshStandardMaterial({
-      color: '#06B6D4',
-      emissive: '#0891B2',
+      color: "#06B6D4",
+      emissive: "#0891B2",
       emissiveIntensity: 0.22,
       roughness: 0.32,
       metalness: 0.1,
@@ -89,14 +94,27 @@ export function RobotModel({
               (geom) => {
                 applyCreaseNormals(geom, 42);
                 const mat = new THREE.MeshStandardMaterial({
-                  color: LINK_COLORS[asset.link_name] ?? '#E2E8F0',
-                  roughness: asset.link_name.includes('wrist') || asset.link_name === 'shoulder_link' ? 0.34 : 0.42,
+                  color: LINK_COLORS[asset.link_name] ?? "#E2E8F0",
+                  roughness:
+                    asset.link_name.includes("wrist") ||
+                    asset.link_name === "shoulder_link"
+                      ? 0.34
+                      : 0.42,
                   metalness: 0.16,
                 });
-                resolve({ linkName: asset.link_name, geometry: geom, material: mat });
+                resolve({
+                  linkName: asset.link_name,
+                  geometry: geom,
+                  material: mat,
+                });
               },
               undefined,
-              (err) => reject(err instanceof Error ? err : new Error(`Failed to load ${asset.mesh_url}`)),
+              (err) =>
+                reject(
+                  err instanceof Error
+                    ? err
+                    : new Error(`Failed to load ${asset.mesh_url}`),
+                ),
             );
           }),
       ),
@@ -135,7 +153,11 @@ export function RobotModel({
       })
       .catch((err) => {
         if (!cancelled) {
-          onLoadError(err instanceof Error ? err.message : 'Failed to load FR5 STL meshes');
+          onLoadError(
+            err instanceof Error
+              ? err.message
+              : "Failed to load FR5 STL meshes",
+          );
         }
       });
 
@@ -193,10 +215,12 @@ export function RobotModel({
 
     const joints = status.joints_deg!;
     const hasControllerFrame =
-      typeof status.controller_frame === 'number' && Number.isFinite(status.controller_frame);
+      typeof status.controller_frame === "number" &&
+      Number.isFinite(status.controller_frame);
     const prevJoints = lastPushedJointsRef.current;
     const jointsMoved =
-      prevJoints === null || joints.some((val, i) => Math.abs(val - prevJoints[i]) > 1e-4);
+      prevJoints === null ||
+      joints.some((val, i) => Math.abs(val - prevJoints[i]) > 1e-4);
 
     let shouldPush = false;
     if (hasControllerFrame) {
@@ -265,7 +289,9 @@ export function RobotModel({
       flangeRef.current.visible = showFlangeAxes;
       if (showFlangeAxes) {
         flangeRef.current.matrixAutoUpdate = false;
-        flangeRef.current.matrix.copy(computeFlangeTransform(description, qVis));
+        flangeRef.current.matrix.copy(
+          computeFlangeTransform(description, qVis),
+        );
         flangeRef.current.matrixWorldNeedsUpdate = true;
       }
     }
@@ -286,7 +312,11 @@ export function RobotModel({
       }
     }
 
-    if (rootGroupRef.current && (boundsRef.current === null || nowSec - lastBoundsUpdateRef.current >= 0.5)) {
+    if (
+      rootGroupRef.current &&
+      (boundsRef.current === null ||
+        nowSec - lastBoundsUpdateRef.current >= 0.5)
+    ) {
       lastBoundsUpdateRef.current = nowSec;
       rootGroupRef.current.updateMatrixWorld(true);
       const box = new THREE.Box3().setFromObject(rootGroupRef.current);
@@ -300,17 +330,35 @@ export function RobotModel({
     if (fpsFramesRef.current.length > 60) {
       fpsFramesRef.current.shift();
     }
-    if (nowSec - lastMetricsPushRef.current >= 0.75 && fpsFramesRef.current.length >= 2) {
+    if (
+      nowSec - lastMetricsPushRef.current >= 0.75 &&
+      fpsFramesRef.current.length >= 2
+    ) {
       lastMetricsPushRef.current = nowSec;
-      const span = fpsFramesRef.current[fpsFramesRef.current.length - 1] - fpsFramesRef.current[0];
-      const fps = span > 0 ? Math.round(((fpsFramesRef.current.length - 1) / span) * 10) / 10 : 0;
-      useUiStore.getState().setRenderMetrics(fps, useUiStore.getState().trailCount);
+      const span =
+        fpsFramesRef.current[fpsFramesRef.current.length - 1] -
+        fpsFramesRef.current[0];
+      const fps =
+        span > 0
+          ? Math.round(((fpsFramesRef.current.length - 1) / span) * 10) / 10
+          : 0;
+      useUiStore
+        .getState()
+        .setRenderMetrics(fps, useUiStore.getState().trailCount);
     }
   });
 
   return (
     <group rotation={[-Math.PI / 2, 0, 0]}>
-      {showGrid && <gridHelper args={[2.0, 20, '#94A3B8', '#CBD5E1']} rotation={[Math.PI / 2, 0, 0]} />}
+      {showGrid && (
+        <gridHelper
+          args={[2.4, 24, "#94A3B8", "#CBD5E1"]}
+          position={[0, 0, showWorkbench ? WORKBENCH_FLOOR_Z_M : 0]}
+          rotation={[Math.PI / 2, 0, 0]}
+        />
+      )}
+      {showWorkbench && <Workbench />}
+      <group ref={workbenchGroupRef}>{showWorkbench && <Workbench />}</group>
       {showBaseAxes && <AxisTriad length={0.22} />}
 
       <group ref={rootGroupRef}>

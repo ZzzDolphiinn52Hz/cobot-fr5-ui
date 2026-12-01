@@ -1,12 +1,12 @@
-import React, { useEffect, useRef } from 'react';
-import { AlertTriangle, X } from 'lucide-react';
-import type { TelemetryConnectionControls } from '../../hooks/useTelemetryConnection';
-import { RobotScene } from '../../digital_twin/RobotScene';
-import { useRobotStore } from '../../stores/robotStore';
-import { useUiStore } from '../../stores/uiStore';
-import { Sidebar } from './Sidebar';
-import { Header } from './Header';
-import { StatusBar } from './StatusBar';
+import React, { useEffect, useRef } from "react";
+import { AlertTriangle, X } from "lucide-react";
+import type { TelemetryConnectionControls } from "../../hooks/useTelemetryConnection";
+import { RobotScene } from "../../digital_twin/RobotScene";
+import { useRobotStore } from "../../stores/robotStore";
+import { useUiStore } from "../../stores/uiStore";
+import { Sidebar } from "./Sidebar";
+import { Header } from "./Header";
+import { StatusBar } from "./StatusBar";
 
 interface AppShellProps {
   pageTitle: string;
@@ -37,26 +37,27 @@ export const AppShell: React.FC<AppShellProps> = ({
   }, [telemetry.actionError, showErrorAlert]);
 
   // Surface new hardware controller faults / stops as a floating alert popup
-  const lastFaultKeyRef = useRef<string>('');
+  const lastFaultKeyRef = useRef<string>("");
   useEffect(() => {
     if (!status.connected) {
-      lastFaultKeyRef.current = '';
+      lastFaultKeyRef.current = "";
       return;
     }
     const parts: string[] = [];
-    if (status.emergency_stop) parts.push('Emergency Stop active');
-    if (status.collision_detected) parts.push('Collision detected');
-    if (status.safety_stop0) parts.push('Safety Stop SS0 active');
-    if (status.safety_stop1) parts.push('Safety Stop SS1 active');
+    if (status.emergency_stop) parts.push("Emergency Stop active");
+    if (status.collision_detected) parts.push("Collision detected");
+    if (status.safety_stop0) parts.push("Safety Stop SS0 active");
+    if (status.safety_stop1) parts.push("Safety Stop SS1 active");
     const mainErr = status.main_error_code ?? 0;
     const subErr = status.sub_error_code ?? 0;
-    if (mainErr !== 0 || subErr !== 0) parts.push(`Controller fault ${mainErr}/${subErr}`);
-    const key = parts.join(' · ');
+    if (mainErr !== 0 || subErr !== 0)
+      parts.push(`Controller fault ${mainErr}/${subErr}`);
+    const key = parts.join(" · ");
     if (key && key !== lastFaultKeyRef.current) {
       lastFaultKeyRef.current = key;
       showErrorAlert(key);
     } else if (!key) {
-      lastFaultKeyRef.current = '';
+      lastFaultKeyRef.current = "";
     }
   }, [
     status.connected,
@@ -96,7 +97,9 @@ export const AppShell: React.FC<AppShellProps> = ({
                 className="pointer-events-auto absolute right-6 top-5 z-30 flex max-w-md items-start gap-2.5 rounded-xl border border-red-200/90 bg-red-50/95 px-3.5 py-2.5 text-xs font-medium text-[#B91C1C] shadow-md backdrop-blur-sm"
               >
                 <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-[#DC2626]" />
-                <span className="min-w-0 flex-1 break-words leading-relaxed">{errorAlert.message}</span>
+                <span className="min-w-0 flex-1 break-words leading-relaxed">
+                  {errorAlert.message}
+                </span>
                 <button
                   type="button"
                   onClick={clearErrorAlert}
@@ -111,10 +114,10 @@ export const AppShell: React.FC<AppShellProps> = ({
             <div
               className={
                 !showDigitalTwin
-                  ? 'hidden'
+                  ? "hidden"
                   : twinFullscreen
-                    ? 'min-h-[440px] w-full flex-1 lg:h-full'
-                    : 'min-h-[360px] w-full shrink-0 lg:h-full lg:w-1/2'
+                    ? "min-h-[440px] w-full flex-1 lg:h-full"
+                    : "min-h-[360px] w-full shrink-0 lg:h-full lg:w-1/2"
               }
             >
               <RobotScene
@@ -129,8 +132,8 @@ export const AppShell: React.FC<AppShellProps> = ({
               <div
                 className={
                   showDigitalTwin
-                    ? 'min-h-0 min-w-0 flex-1 lg:h-full lg:w-1/2 lg:overflow-hidden'
-                    : 'min-h-0 min-w-0 flex-1 lg:h-full lg:overflow-y-auto'
+                    ? "min-h-0 min-w-0 flex-1 lg:h-full lg:w-1/2 lg:overflow-hidden"
+                    : "min-h-0 min-w-0 flex-1 lg:h-full lg:overflow-y-auto"
                 }
               >
                 {children}

@@ -35,9 +35,8 @@ export const Sidebar: React.FC = () => {
   return (
     <aside
       aria-label="Primary Navigation"
-      className={`flex shrink-0 flex-col border-r border-[#E2E8F0] bg-white transition-[width] duration-200 ${
-        collapsed ? 'w-[74px]' : 'w-[228px]'
-      }`}
+      className={`flex shrink-0 flex-col border-r border-[#E2E8F0] bg-white transition-[width] duration-200 ${collapsed ? 'w-[74px]' : 'w-[228px]'
+        }`}
     >
       {/* TeleKin Brand Header */}
       <div className="flex h-16 items-center justify-between px-4">
@@ -49,7 +48,7 @@ export const Sidebar: React.FC = () => {
                 TeleKin
               </div>
               <div className="truncate text-[9.5px] font-bold uppercase tracking-[0.09em] text-[#64748B]">
-                Cobot Control Center
+                Robotics
               </div>
             </div>
           )}
@@ -76,19 +75,17 @@ export const Sidebar: React.FC = () => {
               end={item.to === '/'}
               title={collapsed ? item.label : undefined}
               className={({ isActive }) =>
-                `group flex items-center gap-2.5 rounded-xl px-3.5 py-2.5 text-[13px] font-semibold transition-all ${
-                  isActive
-                    ? 'bg-[#0D9488] text-white shadow-sm shadow-teal-900/15'
-                    : 'text-[#334155] hover:bg-teal-50/70 hover:text-[#0D9488]'
+                `group flex items-center gap-2.5 rounded-xl px-3.5 py-2.5 text-[13px] font-semibold transition-all ${isActive
+                  ? 'bg-[#0D9488] text-white shadow-sm shadow-teal-900/15'
+                  : 'text-[#334155] hover:bg-teal-50/70 hover:text-[#0D9488]'
                 }`
               }
             >
               {({ isActive }) => (
                 <>
                   <Icon
-                    className={`h-4 w-4 shrink-0 ${
-                      isActive ? 'text-white' : 'text-[#64748B] group-hover:text-[#0D9488]'
-                    }`}
+                    className={`h-4 w-4 shrink-0 ${isActive ? 'text-white' : 'text-[#64748B] group-hover:text-[#0D9488]'
+                      }`}
                   />
                   {!collapsed && <span className="truncate">{item.label}</span>}
                 </>
