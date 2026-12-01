@@ -3,6 +3,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   Bot,
   CheckCircle2,
+  ChevronDown,
   Cpu,
   Eye,
   KeyRound,
@@ -14,6 +15,7 @@ import {
   Square,
   User,
   Wrench,
+  X,
 } from 'lucide-react';
 import { robotApi } from '../services/robotApi';
 import { stopFeedback } from '../services/stopFeedback';
@@ -58,7 +60,7 @@ export const AIMCP: React.FC = () => {
   const [apiKeyInput, setApiKeyInput] = useState('');
   const [proxyUrl, setProxyUrl] = useState('');
   const [useOsTrust, setUseOsTrust] = useState(true);
-  const [configOpen, setConfigOpen] = useState(true);
+  const [activeDrawer, setActiveDrawer] = useState<'provider' | 'mcp' | null>(null);
   const [configMsg, setConfigMsg] = useState<{ ok: boolean; text: string } | null>(null);
 
   // Chat state
@@ -123,7 +125,11 @@ export const AIMCP: React.FC = () => {
     setBaseUrl(cfg.base_url);
     setProxyUrl(cfg.proxy_url);
     setUseOsTrust(cfg.use_os_trust);
-    if (cfg.ready && cfg.provider !== 'devmate') setConfigOpen(false);
+    if (cfg.provider === 'devmate' && !cfg.connection?.verified) {
+      setActiveDrawer('provider');
+    } else if (cfg.ready && cfg.provider !== 'devmate') {
+      setActiveDrawer((cur) => (cur === 'provider' ? null : cur));
+    }
   }, [aiConfigQuery.data]);
 
   useEffect(() => {
@@ -257,7 +263,7 @@ export const AIMCP: React.FC = () => {
         ok: true,
         text: `Đã lưu cấu hình (${res.config.provider} · ${res.config.model}).`,
       });
-      if (res.config.ready && res.config.provider !== 'devmate') setConfigOpen(false);
+      if (res.config.ready && res.config.provider !== 'devmate') setActiveDrawer(null);
     },
     onError: (err: unknown) => {
       setConfigMsg({ ok: false, text: err instanceof Error ? err.message : 'Lưu cấu hình thất bại.' });
@@ -389,61 +395,256 @@ export const AIMCP: React.FC = () => {
   }, [simGhostJoints, setGhostJointsDeg]);
   useEffect(() => () => setGhostJointsDeg(null), [setGhostJointsDeg]);
 
+  const providerLabel =
+    provider === 'devmate'
+      ? 'Bosch Devmate'
+      : provider === 'gemini'
+        ? 'Gemini'
+        : provider === 'openai_compatible'
+          ? 'Ollama / OpenAI'
+          : 'Offline Demo';
+
+  const statusLabel = isDevmate
+    ? connection?.verified
+      ? 'Devmate verified'
+      : 'Devmate unverified'
+    : providerReady
+      ? 'Ready'
+      : 'API Setup';
+
+  const toolList = aiCfg?.tools ?? [];
+
   return (
-    <div className="space-y-4">
-      {/* Simulation Banner + AI Provider Setup */}
-      <div className="space-y-4">
-        <div className="space-y-2.5">
-          {(simRunning || simStatusText) && (
-            <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-teal-200 bg-teal-50 px-3.5 py-2 text-xs">
-              <div className="flex items-center gap-2 font-semibold text-[#0D9488]">
-                <Eye className={`h-4 w-4 ${simRunning ? 'animate-pulse' : ''}`} />
-                <span>{simStatusText}</span>
-              </div>
-              <div className="flex items-center gap-2">
-                {simGripperPct !== null && (
-                  <span className="rounded-full border border-teal-300 bg-white px-2 py-0.5 text-[11px] font-bold text-[#0F172A]">
-                    Gripper: {formatGripperLabel(simGripperPct)}
-                  </span>
-                )}
-                <button
-                  type="button"
-                  onClick={stopSimulation}
-                  className="rounded-md border border-slate-300 bg-white px-2 py-0.5 text-[11px] font-semibold text-[#475569] hover:bg-slate-50"
-                >
-                  {simRunning ? 'Stop Sim' : 'Clear'}
-                </button>
-              </div>
+    <div className="flex h-full min-h-[560px] flex-col rounded-xl border border-[#E2E8F0] bg-white shadow-xs">
+      {/* Chat Header */}
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#E2E8F0] px-4 py-3">
+        <div className="flex items-center gap-2.5">
+          <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#06B6D4] text-white shadow-xs">
+            <Sparkles className="h-4 w-4" />
+          </div>
+          <div>
+            <div className="flex items-center gap-2">
+              <h2 className="text-sm font-bold text-[#0F172A]">TeleKin AI / MCP Copilot</h2>
+              <span className="hidden items-center gap-1 rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] font-semibold text-emerald-700 sm:inline-flex">
+                <ShieldCheck className="h-3 w-3" />
+                Human-in-the-loop
+              </span>
             </div>
-          )}
+            <p className="text-[11px] text-[#64748B]">
+              Xem kế hoạch AI hoặc MCP bằng Simulate 3D trước khi quyết định Approve &amp; Run.
+            </p>
+          </div>
         </div>
 
-        {/* AI Provider & API Key Setup Card */}
-        <section className="rounded-xl border border-[#E2E8F0] bg-white p-4 shadow-xs">
+        <div className="flex items-center gap-2">
           <button
             type="button"
-            onClick={() => setConfigOpen((v) => !v)}
-            className="flex w-full items-center justify-between text-left"
+            onClick={() => {
+              stopSimulation();
+              setExecFeedback(null);
+              setMessages((prev) => prev.slice(0, 1));
+            }}
+            className="rounded-lg border border-[#E2E8F0] bg-white px-2.5 py-1.5 text-xs font-semibold text-[#475569] hover:bg-[#F8FAFC]"
           >
-            <div className="flex items-center gap-2">
-              <Settings2 className="h-4 w-4 text-[#0D9488]" />
-              <span className="text-sm font-bold text-[#0F172A]">AI Provider &amp; API Key Setup</span>
-            </div>
-            <span
-              className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-bold ${
-                providerReady ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800'
-              }`}
-            >
-              {providerReady ? <CheckCircle2 className="h-3 w-3" /> : <KeyRound className="h-3 w-3" />}
-              {isDevmate
-                ? (connection?.verified ? 'Devmate verified' : 'Devmate unverified')
-                : (providerReady ? 'Ready' : 'Chưa sẵn sàng')}
-            </span>
+            Clear Chat
           </button>
+          <button
+            type="button"
+            disabled={stopMutation.isPending}
+            onClick={() => stopMutation.mutate()}
+            className="inline-flex items-center gap-1.5 rounded-lg bg-rose-600 px-3 py-1.5 text-xs font-bold text-white hover:bg-rose-700 disabled:opacity-50"
+          >
+            <Square className="h-3.5 w-3.5" />
+            STOP
+          </button>
+        </div>
+      </div>
 
-          {configOpen && (
-            <div className="mt-3.5 space-y-3 border-t border-[#F1F5F9] pt-3.5 text-xs">
-              <div className="grid grid-cols-2 gap-1.5">
+      {/* Quick prompts */}
+      <div className="flex flex-wrap gap-1.5 border-b border-[#F1F5F9] bg-[#FAFBFD] px-4 py-2">
+        {QUICK_PROMPTS.map((q) => (
+          <button
+            key={q}
+            type="button"
+            disabled={chatMutation.isPending}
+            onClick={() => handleSend(q)}
+            className="rounded-full border border-[#E2E8F0] bg-white px-2.5 py-1 text-[11px] font-semibold text-[#334155] hover:border-[#0D9488] hover:text-[#0D9488] disabled:opacity-45"
+          >
+            {q}
+          </button>
+        ))}
+      </div>
+
+      {/* 3D Simulation live status strip */}
+      {(simRunning || simStatusText) && (
+        <div className="mx-4 mt-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-teal-200 bg-teal-50 px-3.5 py-2 text-xs">
+          <div className="flex items-center gap-2 font-semibold text-[#0D9488]">
+            <Eye className={`h-4 w-4 ${simRunning ? 'animate-pulse' : ''}`} />
+            <span>{simStatusText}</span>
+          </div>
+          <div className="flex items-center gap-2">
+            {simGripperPct !== null && (
+              <span className="rounded-full border border-teal-300 bg-white px-2 py-0.5 text-[11px] font-bold text-[#0F172A]">
+                Gripper: {formatGripperLabel(simGripperPct)}
+              </span>
+            )}
+            <button
+              type="button"
+              onClick={stopSimulation}
+              className="rounded-md border border-slate-300 bg-white px-2 py-0.5 text-[11px] font-semibold text-[#475569] hover:bg-slate-50"
+            >
+              {simRunning ? 'Stop Sim' : 'Clear'}
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* Execution feedback banner */}
+      {(execFeedback || (runner && runner.running)) && (
+        <div
+          className={`mx-4 mt-3 flex items-center justify-between rounded-lg border px-3 py-2 text-xs font-semibold ${
+            runner?.running
+              ? 'border-emerald-200 bg-emerald-50 text-emerald-800'
+              : execFeedback?.ok
+                ? 'border-teal-200 bg-teal-50 text-[#0D9488]'
+                : 'border-rose-200 bg-rose-50 text-rose-700'
+          }`}
+        >
+          <span>{runner?.running ? runner.message : execFeedback?.text}</span>
+        </div>
+      )}
+
+      {/* Chat Messages */}
+      <div className="min-h-0 flex-1 space-y-4 overflow-y-auto px-4 py-4">
+        {[...messages, ...mcpMessages].map((msg) => (
+          <div key={msg.id} className={`flex gap-3 ${msg.role === 'user' ? 'justify-end' : 'justify-start'}`}>
+            {msg.role === 'assistant' && (
+              <div className="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-teal-100 text-[#0D9488]">
+                <Bot className="h-4 w-4" />
+              </div>
+            )}
+
+            <div className={`max-w-[88%] space-y-2 ${msg.role === 'user' ? 'items-end' : 'items-start'}`}>
+              <div
+                className={`whitespace-pre-wrap rounded-2xl px-4 py-2.5 text-xs leading-relaxed ${
+                  msg.role === 'user'
+                    ? 'bg-[#0D9488] text-white'
+                    : msg.error
+                      ? 'border border-rose-200 bg-rose-50 text-rose-800'
+                      : 'border border-[#E2E8F0] bg-[#F8FAFC] text-[#0F172A]'
+                }`}
+              >
+                {msg.content}
+              </div>
+
+              {/* Read-only MCP tool call chips */}
+              {msg.toolCalls && msg.toolCalls.length > 0 && (
+                <div className="flex flex-wrap gap-1">
+                  {msg.toolCalls.map((tc, i) => (
+                    <span
+                      key={`${msg.id}_tc_${i}`}
+                      className="inline-flex items-center gap-1 rounded-md border border-[#E2E8F0] bg-white px-2 py-0.5 font-mono text-[10px] text-[#64748B]"
+                    >
+                      <Wrench className="h-2.5 w-2.5 text-[#0D9488]" />
+                      {tc.tool}
+                    </span>
+                  ))}
+                </div>
+              )}
+
+              {/* Proposed Action Plan Card (Simulate 3D + Approve & Run) */}
+              {msg.proposedPlan && (
+                <div className="space-y-2.5 rounded-xl border border-teal-200 bg-white p-3.5 shadow-xs">
+                  <div className="flex items-center justify-between gap-2">
+                    <div>
+                      <div className="text-xs font-bold text-[#0F172A]">
+                        Proposed Plan: {msg.proposedPlan.name}
+                      </div>
+                      <div className="text-[11px] text-[#64748B]">{msg.proposedPlan.summary}</div>
+                    </div>
+                    <span className="rounded-full bg-teal-50 px-2 py-0.5 text-[10px] font-bold text-[#0D9488]">
+                      {msg.proposedPlan.steps.length} steps · {msg.proposedPlan.loop_count || '∞'} vòng
+                    </span>
+                  </div>
+
+                  <div className="space-y-1 rounded-lg bg-[#F8FAFC] p-2 text-[11px]">
+                    {msg.proposedPlan.steps.map((st, idx) => (
+                      <div key={`${msg.id}_st_${idx}`} className="flex items-center justify-between text-[#334155]">
+                        <span>
+                          <strong className="text-[#0D9488]">{idx + 1}.</strong>{' '}
+                          <span className="font-semibold uppercase text-[10px] text-[#64748B]">{st.type}</span> —{' '}
+                          {st.label}
+                        </span>
+                        {st.type === 'move_j' && <span className="text-[#64748B]">{st.joints_deg?.join(', ')}° · {st.speed_pct}%</span>}
+                        {st.type === 'gripper' && <span className="text-[#64748B]">ID {st.gripper_index} · Vị trí {st.gripper_pos_pct}% · Lực {st.gripper_force_pct}%</span>}
+                        {st.type === 'wait' && <span className="text-[#64748B]">{st.wait_sec}s</span>}
+                      </div>
+                    ))}
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-2 pt-1">
+                    <button
+                      type="button"
+                      onClick={() => startSimulation(msg.proposedPlan!.steps)}
+                      className="inline-flex items-center gap-1.5 rounded-lg border border-[#0D9488] bg-teal-50 px-3 py-1.5 text-xs font-bold text-[#0D9488] hover:bg-teal-100"
+                    >
+                      <Eye className="h-3.5 w-3.5" />
+                      Simulate 3D
+                    </button>
+
+                    <button
+                      type="button"
+                      disabled={!connected || !canExecute || Boolean(runner?.running) || executePlanMutation.isPending}
+                      onClick={() => executePlanMutation.mutate(msg.proposedPlan!)}
+                      className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-bold text-white hover:bg-emerald-700 disabled:opacity-45"
+                    >
+                      <Play className="h-3.5 w-3.5" />
+                      Approve &amp; Run
+                    </button>
+                  </div>
+                </div>
+              )}
+            </div>
+
+            {msg.role === 'user' && (
+              <div className="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-slate-200 text-[#0F172A]">
+                <User className="h-4 w-4" />
+              </div>
+            )}
+          </div>
+        ))}
+
+        {chatMutation.isPending && (
+          <div className="flex items-center gap-2 text-xs text-[#64748B]">
+            <Bot className="h-4 w-4 animate-pulse text-[#0D9488]" />
+            <span>AI đang phân tích &amp; gọi MCP tools...</span>
+          </div>
+        )}
+        <div ref={chatEndRef} />
+      </div>
+
+      {/* Codex / Claude Code Style Integrated Composer + Upward Popovers */}
+      <div className="relative border-t border-[#E2E8F0] bg-[#FAFBFD] p-3">
+        {/* Popover 1: AI Provider & API Key Setup */}
+        {activeDrawer === 'provider' && (
+          <div className="absolute bottom-full left-3 right-3 z-20 mb-2 max-h-[420px] overflow-y-auto rounded-xl border border-[#CBD5E1] bg-white p-4 shadow-lg">
+            <div className="mb-3 flex items-center justify-between">
+              <div className="flex items-center gap-2">
+                <Settings2 className="h-4 w-4 text-[#0D9488]" />
+                <span className="text-xs font-bold text-[#0F172A]">AI Provider &amp; API Key Setup</span>
+              </div>
+              <button
+                type="button"
+                aria-label="Close AI setup"
+                onClick={() => setActiveDrawer(null)}
+                className="rounded-md p-1 text-[#64748B] hover:bg-[#F1F5F9] hover:text-[#0F172A]"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            <div className="space-y-3 text-xs">
+              <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-4">
                 {[
                   { id: 'devmate' as const, label: 'Bosch Devmate' },
                   { id: 'gemini' as const, label: 'Gemini' },
@@ -555,28 +756,30 @@ export const AIMCP: React.FC = () => {
                 </>
               )}
 
-              <div className="flex items-center justify-between gap-2 pt-1">
+              <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
                 <span className="text-[11px] text-[#64748B]">
                   Lưu tại <code>config/ai_settings.local.yaml</code> (đã gitignore).
                 </span>
-                {isDevmate && (
+                <div className="flex items-center gap-2">
+                  {isDevmate && (
+                    <button
+                      type="button"
+                      disabled={configDirty || !hasSavedKey || configBusy}
+                      onClick={() => testConnectionMutation.mutate()}
+                      className="rounded-lg border border-[#0D9488] px-3 py-1.5 text-xs font-bold text-[#0D9488] disabled:opacity-50"
+                    >
+                      {testConnectionMutation.isPending ? 'Testing...' : 'Test Connection'}
+                    </button>
+                  )}
                   <button
                     type="button"
-                    disabled={configDirty || !hasSavedKey || configBusy}
-                    onClick={() => testConnectionMutation.mutate()}
-                    className="rounded-lg border border-[#0D9488] px-3 py-1.5 text-xs font-bold text-[#0D9488] disabled:opacity-50"
+                    disabled={configBusy}
+                    onClick={() => saveConfigMutation.mutate()}
+                    className="rounded-lg bg-[#0D9488] px-3.5 py-1.5 text-xs font-bold text-white hover:bg-[#0F766E] disabled:opacity-50"
                   >
-                    {testConnectionMutation.isPending ? 'Testing...' : 'Test Connection'}
+                    {saveConfigMutation.isPending ? 'Đang lưu...' : 'Save Config'}
                   </button>
-                )}
-                <button
-                  type="button"
-                  disabled={configBusy}
-                  onClick={() => saveConfigMutation.mutate()}
-                  className="rounded-lg bg-[#0D9488] px-3.5 py-1.5 text-xs font-bold text-white hover:bg-[#0F766E] disabled:opacity-50"
-                >
-                  {saveConfigMutation.isPending ? 'Đang lưu...' : 'Save Config'}
-                </button>
+                </div>
               </div>
 
               {isDevmate && configDirty && (
@@ -601,236 +804,111 @@ export const AIMCP: React.FC = () => {
                 </div>
               )}
             </div>
-          )}
-        </section>
-
-        {/* Active MCP Tools summary */}
-        <section className="rounded-xl border border-[#E2E8F0] bg-white p-4 shadow-xs">
-          <div className="mb-2 flex items-center justify-between">
-            <div className="flex items-center gap-2">
-              <Cpu className="h-4 w-4 text-[#0D9488]" />
-              <span className="text-xs font-bold text-[#0F172A]">MCP Tools Connected</span>
-            </div>
-            <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-700">
-              <ShieldCheck className="h-3.5 w-3.5" />
-              Human-in-the-loop
-            </span>
-          </div>
-          <div className="flex flex-wrap gap-1.5">
-            {(aiCfg?.tools ?? []).map((t) => (
-              <span
-                key={t}
-                className="rounded-md border border-[#E2E8F0] bg-[#F8FAFC] px-2 py-0.5 font-mono text-[10px] font-semibold text-[#475569]"
-              >
-                {t}
-              </span>
-            ))}
-          </div>
-        </section>
-      </div>
-
-      {/* AI Copilot Chat + Proposed Action Plan Cards */}
-      <div className="flex h-[580px] flex-col rounded-xl border border-[#E2E8F0] bg-white shadow-xs">
-        {/* Chat Header */}
-        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#E2E8F0] px-5 py-3.5">
-          <div className="flex items-center gap-2.5">
-            <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#06B6D4] text-white shadow-xs">
-              <Sparkles className="h-4 w-4" />
-            </div>
-            <div>
-              <h2 className="text-sm font-bold text-[#0F172A]">TeleKin AI / MCP Copilot</h2>
-              <p className="text-[11px] text-[#64748B]">
-                Xem kế hoạch AI hoặc MCP và quyết định có chạy hay không.
-              </p>
-            </div>
-          </div>
-
-          <div className="flex items-center gap-2">
-            <button
-              type="button"
-              onClick={() => {
-                stopSimulation();
-                setExecFeedback(null);
-                setMessages((prev) => prev.slice(0, 1));
-              }}
-              className="rounded-lg border border-[#E2E8F0] bg-white px-2.5 py-1.5 text-xs font-semibold text-[#475569] hover:bg-[#F8FAFC]"
-            >
-              Clear Chat
-            </button>
-            <button
-              type="button"
-              disabled={stopMutation.isPending}
-              onClick={() => stopMutation.mutate()}
-              className="inline-flex items-center gap-1.5 rounded-lg bg-rose-600 px-3 py-1.5 text-xs font-bold text-white hover:bg-rose-700 disabled:opacity-50"
-            >
-              <Square className="h-3.5 w-3.5" />
-              STOP
-            </button>
-          </div>
-        </div>
-
-        {/* Quick prompts */}
-        <div className="flex flex-wrap gap-1.5 border-b border-[#F1F5F9] bg-[#FAFBFD] px-4 py-2.5">
-          {QUICK_PROMPTS.map((q) => (
-            <button
-              key={q}
-              type="button"
-              disabled={chatMutation.isPending}
-              onClick={() => handleSend(q)}
-              className="rounded-full border border-[#E2E8F0] bg-white px-2.5 py-1 text-[11px] font-semibold text-[#334155] hover:border-[#0D9488] hover:text-[#0D9488] disabled:opacity-45"
-            >
-              {q}
-            </button>
-          ))}
-        </div>
-
-        {/* Execution feedback banner */}
-        {(execFeedback || (runner && runner.running)) && (
-          <div
-            className={`mx-4 mt-3 flex items-center justify-between rounded-lg border px-3 py-2 text-xs font-semibold ${
-              runner?.running
-                ? 'border-emerald-200 bg-emerald-50 text-emerald-800'
-                : execFeedback?.ok
-                  ? 'border-teal-200 bg-teal-50 text-[#0D9488]'
-                  : 'border-rose-200 bg-rose-50 text-rose-700'
-            }`}
-          >
-            <span>{runner?.running ? runner.message : execFeedback?.text}</span>
           </div>
         )}
 
-        {/* Chat Messages */}
-        <div className="flex-1 space-y-4 overflow-y-auto px-5 py-4">
-          {[...messages, ...mcpMessages].map((msg) => (
-            <div key={msg.id} className={`flex gap-3 ${msg.role === 'user' ? 'justify-end' : 'justify-start'}`}>
-              {msg.role === 'assistant' && (
-                <div className="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-teal-100 text-[#0D9488]">
-                  <Bot className="h-4 w-4" />
-                </div>
-              )}
-
-              <div className={`max-w-[85%] space-y-2 ${msg.role === 'user' ? 'items-end' : 'items-start'}`}>
-                <div
-                  className={`whitespace-pre-wrap rounded-2xl px-4 py-2.5 text-xs leading-relaxed ${
-                    msg.role === 'user'
-                      ? 'bg-[#0D9488] text-white'
-                      : msg.error
-                        ? 'border border-rose-200 bg-rose-50 text-rose-800'
-                        : 'border border-[#E2E8F0] bg-[#F8FAFC] text-[#0F172A]'
-                  }`}
-                >
-                  {msg.content}
-                </div>
-
-                {/* Read-only MCP tool call chips */}
-                {msg.toolCalls && msg.toolCalls.length > 0 && (
-                  <div className="flex flex-wrap gap-1">
-                    {msg.toolCalls.map((tc, i) => (
-                      <span
-                        key={`${msg.id}_tc_${i}`}
-                        className="inline-flex items-center gap-1 rounded-md border border-[#E2E8F0] bg-white px-2 py-0.5 font-mono text-[10px] text-[#64748B]"
-                      >
-                        <Wrench className="h-2.5 w-2.5 text-[#0D9488]" />
-                        {tc.tool}
-                      </span>
-                    ))}
-                  </div>
-                )}
-
-                {/* Proposed Action Plan Card (Simulate 3D + Approve & Run) */}
-                {msg.proposedPlan && (
-                  <div className="rounded-xl border border-teal-200 bg-white p-3.5 shadow-xs space-y-2.5">
-                    <div className="flex items-center justify-between gap-2">
-                      <div>
-                        <div className="text-xs font-bold text-[#0F172A]">
-                          Proposed Plan: {msg.proposedPlan.name}
-                        </div>
-                        <div className="text-[11px] text-[#64748B]">{msg.proposedPlan.summary}</div>
-                      </div>
-                      <span className="rounded-full bg-teal-50 px-2 py-0.5 text-[10px] font-bold text-[#0D9488]">
-                        {msg.proposedPlan.steps.length} steps · {msg.proposedPlan.loop_count || '∞'} vòng
-                      </span>
-                    </div>
-
-                    <div className="space-y-1 rounded-lg bg-[#F8FAFC] p-2 text-[11px]">
-                      {msg.proposedPlan.steps.map((st, idx) => (
-                        <div key={`${msg.id}_st_${idx}`} className="flex items-center justify-between text-[#334155]">
-                          <span>
-                            <strong className="text-[#0D9488]">{idx + 1}.</strong>{' '}
-                            <span className="font-semibold uppercase text-[10px] text-[#64748B]">{st.type}</span> —{' '}
-                            {st.label}
-                          </span>
-                          {st.type === 'move_j' && <span className="text-[#64748B]">{st.joints_deg?.join(', ')}° · {st.speed_pct}%</span>}
-                          {st.type === 'gripper' && <span className="text-[#64748B]">ID {st.gripper_index} · Vị trí {st.gripper_pos_pct}% · Lực {st.gripper_force_pct}%</span>}
-                          {st.type === 'wait' && <span className="text-[#64748B]">{st.wait_sec}s</span>}
-                        </div>
-                      ))}
-                    </div>
-
-                    <div className="flex flex-wrap items-center gap-2 pt-1">
-                      <button
-                        type="button"
-                        onClick={() => startSimulation(msg.proposedPlan!.steps)}
-                        className="inline-flex items-center gap-1.5 rounded-lg border border-[#0D9488] bg-teal-50 px-3 py-1.5 text-xs font-bold text-[#0D9488] hover:bg-teal-100"
-                      >
-                        <Eye className="h-3.5 w-3.5" />
-                        Simulate 3D
-                      </button>
-
-                      <button
-                        type="button"
-                        disabled={!connected || !canExecute || Boolean(runner?.running) || executePlanMutation.isPending}
-                        onClick={() => executePlanMutation.mutate(msg.proposedPlan!)}
-                        className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-bold text-white hover:bg-emerald-700 disabled:opacity-45"
-                      >
-                        <Play className="h-3.5 w-3.5" />
-                        Approve &amp; Run
-                      </button>
-                    </div>
-                  </div>
-                )}
+        {/* Popover 2: MCP Tools Connected */}
+        {activeDrawer === 'mcp' && (
+          <div className="absolute bottom-full left-3 right-3 z-20 mb-2 rounded-xl border border-[#CBD5E1] bg-white p-4 shadow-lg">
+            <div className="mb-2.5 flex items-center justify-between">
+              <div className="flex items-center gap-2">
+                <Cpu className="h-4 w-4 text-[#0D9488]" />
+                <span className="text-xs font-bold text-[#0F172A]">MCP Tools Connected ({toolList.length})</span>
               </div>
-
-              {msg.role === 'user' && (
-                <div className="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-slate-200 text-[#0F172A]">
-                  <User className="h-4 w-4" />
-                </div>
-              )}
+              <button
+                type="button"
+                aria-label="Close MCP tools"
+                onClick={() => setActiveDrawer(null)}
+                className="rounded-md p-1 text-[#64748B] hover:bg-[#F1F5F9] hover:text-[#0F172A]"
+              >
+                <X className="h-4 w-4" />
+              </button>
             </div>
-          ))}
-
-          {chatMutation.isPending && (
-            <div className="flex items-center gap-2 text-xs text-[#64748B]">
-              <Bot className="h-4 w-4 animate-pulse text-[#0D9488]" />
-              <span>AI đang phân tích &amp; gọi MCP tools...</span>
+            <div className="flex flex-wrap gap-1.5">
+              {toolList.map((t) => (
+                <span
+                  key={t}
+                  className="rounded-md border border-[#E2E8F0] bg-[#F8FAFC] px-2 py-1 font-mono text-[11px] font-semibold text-[#334155]"
+                >
+                  {t}
+                </span>
+              ))}
             </div>
-          )}
-          <div ref={chatEndRef} />
-        </div>
+          </div>
+        )}
 
-        {/* Chat Input Bar */}
+        {/* Unified Composer Box (Input + Integrated Controls Toolbar) */}
         <form
           onSubmit={(e) => {
             e.preventDefault();
             handleSend();
           }}
-          className="flex items-center gap-2 border-t border-[#E2E8F0] p-3.5"
+          className="rounded-xl border border-[#CBD5E1] bg-white p-2.5 shadow-2xs transition-colors focus-within:border-[#0D9488]"
         >
           <input
             type="text"
             value={input}
             onChange={(e) => setInput(e.target.value)}
             placeholder="Nhập yêu cầu cho FR5 (vd: 'Lấy vật ở p1 rồi thả sang p2', 'Đóng kẹp 100%')..."
-            className="flex-1 rounded-lg border border-[#CBD5E1] px-3.5 py-2.5 text-xs text-[#0F172A] focus:border-[#0D9488] focus:outline-none"
+            className="w-full bg-transparent px-1.5 py-1 text-xs text-[#0F172A] placeholder:text-[#94A3B8] focus:outline-none"
           />
-          <button
-            type="submit"
-            disabled={!input.trim() || chatMutation.isPending}
-            className="inline-flex items-center gap-1.5 rounded-lg bg-[#0D9488] px-4 py-2.5 text-xs font-bold text-white hover:bg-[#0F766E] disabled:opacity-45"
-          >
-            <Send className="h-4 w-4" />
-            Gửi
-          </button>
+
+          <div className="mt-2 flex flex-wrap items-center justify-between gap-2 border-t border-[#F1F5F9] pt-2">
+            {/* Compact Codex/Claude-style dropdown pills */}
+            <div className="flex flex-wrap items-center gap-1.5">
+              <button
+                type="button"
+                onClick={() => setActiveDrawer((d) => (d === 'provider' ? null : 'provider'))}
+                className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-[11px] font-semibold transition-colors ${
+                  activeDrawer === 'provider'
+                    ? 'border-[#0D9488] bg-teal-50 text-[#0D9488]'
+                    : 'border-[#E2E8F0] bg-[#F8FAFC] text-[#334155] hover:border-[#0D9488] hover:text-[#0D9488]'
+                }`}
+              >
+                <Settings2 className="h-3.5 w-3.5 text-[#0D9488]" />
+                <span className="max-w-[160px] truncate">
+                  {providerLabel} · {model}
+                </span>
+                <ChevronDown className="h-3 w-3 opacity-70" />
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setActiveDrawer((d) => (d === 'provider' ? null : 'provider'))}
+                className={`inline-flex items-center gap-1 rounded-lg border px-2 py-1 text-[11px] font-bold transition-colors ${
+                  providerReady
+                    ? 'border-emerald-200 bg-emerald-50 text-emerald-700 hover:bg-emerald-100'
+                    : 'border-amber-200 bg-amber-50 text-amber-800 hover:bg-amber-100'
+                }`}
+              >
+                {providerReady ? <CheckCircle2 className="h-3 w-3" /> : <KeyRound className="h-3 w-3" />}
+                {statusLabel}
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setActiveDrawer((d) => (d === 'mcp' ? null : 'mcp'))}
+                className={`inline-flex items-center gap-1 rounded-lg border px-2 py-1 text-[11px] font-semibold transition-colors ${
+                  activeDrawer === 'mcp'
+                    ? 'border-[#0D9488] bg-teal-50 text-[#0D9488]'
+                    : 'border-[#E2E8F0] bg-[#F8FAFC] text-[#475569] hover:border-[#0D9488] hover:text-[#0D9488]'
+                }`}
+              >
+                <Cpu className="h-3 w-3 text-[#0D9488]" />
+                MCP Tools ({toolList.length})
+                <ChevronDown className="h-3 w-3 opacity-70" />
+              </button>
+            </div>
+
+            <button
+              type="submit"
+              disabled={!input.trim() || chatMutation.isPending}
+              className="inline-flex items-center gap-1.5 rounded-lg bg-[#0D9488] px-3.5 py-1.5 text-xs font-bold text-white transition-colors hover:bg-[#0F766E] disabled:opacity-45"
+            >
+              <Send className="h-3.5 w-3.5" />
+              Gửi
+            </button>
+          </div>
         </form>
       </div>
     </div>

@@ -206,6 +206,8 @@ describe('Industrial HMI Components & Safety-Locked Pages', () => {
     );
     expect(screen.getByText(/TeleKin AI \/ MCP Copilot/i)).toBeInTheDocument();
     expect(screen.getByText(/Human-in-the-loop/i)).toBeInTheDocument();
+    const mcpToggle = await screen.findByRole('button', { name: /MCP Tools \(2\)/i });
+    fireEvent.click(mcpToggle);
     await waitFor(() => expect(screen.getByText('get_robot_status')).toBeInTheDocument());
     expect(await screen.findByText('Proposed Plan: Pending from MCP')).toBeInTheDocument();
     const animationFrame = vi.spyOn(window, 'requestAnimationFrame').mockImplementation((callback) =>
