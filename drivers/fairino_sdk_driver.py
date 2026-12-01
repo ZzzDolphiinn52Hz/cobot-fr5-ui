@@ -355,14 +355,21 @@ class FairinoSDKDriver(RobotInterface):
             raise SDKTransportError('CNDE is reconnecting.')
         return 0, self.robot.robot_state_pkg
 
-    def read_gripper_motion_feedback(self) -> tuple[int, int] | None:
-        """Return an explicit post-dispatch gripper motion status with a bounded read."""
+    def read_gripper_motion_feedback(self) -> dict[str, int | None] | None:
+        """Return bounded motion and current-position feedback for the gripper."""
         robot = self.robot
         if robot is None or not self.physical_service_controls_enabled:
             return None
+        position_result = None
         if isinstance(getattr(robot, 'robot', None), xmlrpc.client.ServerProxy):
             with self._new_bounded_proxy(timeout_sec=0.5) as proxy:
                 result = proxy.GetGripperMotionDone()
+                try:
+                    position_result = proxy.GetGripperCurPosition()
+                except Exception:
+                    # Motion feedback remains useful when an older controller does
+                    # not expose the current-position RPC.
+                    position_result = None
             if not isinstance(result, (tuple, list)) or len(result) != 3:
                 return None
             rc, fault, status = result
@@ -377,8 +384,31 @@ class FairinoSDKDriver(RobotInterface):
             if not isinstance(feedback, (tuple, list)) or len(feedback) != 2:
                 return None
             fault, status = feedback
+            read_position = getattr(robot, 'GetGripperCurPosition', None)
+            if callable(read_position):
+                try:
+                    position_result = read_position()
+                except Exception:
+                    position_result = None
         if rc == 0 and isinstance(fault, int) and isinstance(status, int) and 0 <= status <= 255:
-            return fault, status
+            position_fault = None
+            position_pct = None
+            if isinstance(position_result, (tuple, list)) and len(position_result) == 3:
+                position_rc, raw_position_fault, raw_position = position_result
+                if (
+                    position_rc == 0
+                    and isinstance(raw_position_fault, int)
+                    and isinstance(raw_position, int)
+                    and 0 <= raw_position <= 100
+                ):
+                    position_fault = raw_position_fault
+                    position_pct = raw_position
+            return {
+                'fault': fault,
+                'status': status,
+                'position_fault': position_fault,
+                'position_pct': position_pct,
+            }
         return None
 
     def _new_bounded_proxy(self, *, timeout_sec: float | None = None) -> xmlrpc.client.ServerProxy:

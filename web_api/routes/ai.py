@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 import asyncio
-from fastapi import APIRouter, Depends, Header, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, status
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 from backend.action_manager import TeachActionRunRequest
@@ -72,11 +72,9 @@ async def execute_ai_plan(
     body: PlanApprovalRequest,
     container: AppContainer = Depends(get_container),
     ctx: RequestContext = Depends(get_request_context),
-    operator_token: str = Header(default='', alias='X-Operator-Approval'),
 ):
     unlocked = is_physical_movej_unlocked(container.config)
     container.authorizer.authorize_motion_control(ctx, container.config['driver'], physical_unlocked=unlocked)
-    container.authorize_operator(operator_token)
 
     def start(sequence):
         if container.config['driver'] == 'fairino' and not is_physical_service_controls_unlocked(container.config):

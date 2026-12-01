@@ -407,7 +407,8 @@ export const MotionControl: React.FC = () => {
   };
 
   const handleMoveGripper = (posPct: number) => {
-    if (gripperLocked || busy || !status.connected || Boolean(activeCmd)) return;
+    const nonGripperActive = Boolean(activeCmd && activeCmd.command_type !== 'set_gripper');
+    if (gripperLocked || busy || !status.connected || nonGripperActive) return;
     const clamped = Math.max(0, Math.min(100, Math.round(posPct)));
     const force = Math.max(1, Math.min(100, Math.round(gripperForcePct)));
     setGripperPosPct(clamped);
@@ -571,69 +572,41 @@ export const MotionControl: React.FC = () => {
         <div className="min-w-0 space-y-4 lg:col-span-6">
           <RobotScene ghostJointsDeg={previewJointsDeg} minHeightClass="h-[460px]" />
 
-          {displayCmd && (
-            <section
-              className={`rounded-xl border bg-white p-4 shadow-xs ${
-                displayCmd.lifecycle_state === 'pending' ? 'border-amber-300' : 'border-[#E2E8F0]'
-              }`}
-            >
+          {displayCmd && displayCmd.lifecycle_state === 'pending' && (
+            <section className="rounded-xl border border-amber-300 bg-white p-4 shadow-xs">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div>
                   <div className="text-sm font-bold text-[#172B43]">{describeCommand(displayCmd)}</div>
                   <div className="font-mono text-[11px] text-[#64748B]">
                     speed {displayCmd.requested_speed_pct}% · id {displayCmd.command_id.slice(0, 8)}
-                    {displayCmd.sdk_return_code !== null ? ` · rc=${displayCmd.sdk_return_code}` : ''}
                   </div>
                 </div>
                 <Pill tone={stateTone(displayCmd.lifecycle_state)}>{displayCmd.lifecycle_state}</Pill>
               </div>
 
-              {displayCmd.lifecycle_state === 'pending' && (
-                <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs">
-                  <span className="font-medium text-[#92400E]">
-                    Confirm 3D ghost target · expires in <strong className="font-mono">{displayCmd.expires_in_sec.toFixed(0)}s</strong>
-                  </span>
-                  <div className="flex gap-1.5">
-                    <button
-                      type="button"
-                      disabled={approveLocked || busy}
-                      onClick={() => handleApprove(displayCmd.command_id)}
-                      className="inline-flex h-8 items-center gap-1 rounded-lg bg-[#16A34A] px-3 text-xs font-semibold text-white hover:bg-[#15803D] disabled:bg-[#CBD5E1]"
-                    >
-                      <CheckCircle2 className="h-3.5 w-3.5" />
-                      {isMock ? 'Approve (Mock)' : 'Approve & Execute'}
-                    </button>
-                    <button type="button" disabled={busy} onClick={() => handleReject(displayCmd.command_id)} className={ghostBtn}>
-                      <XCircle className="h-3.5 w-3.5 text-[#DC2626]" />
-                      Reject
-                    </button>
-                    <button type="button" disabled={busy} onClick={() => handleCancel(displayCmd.command_id)} className={ghostBtn}>
-                      Cancel
-                    </button>
-                  </div>
+              <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs">
+                <span className="font-medium text-[#92400E]">
+                  Confirm 3D ghost target · expires in <strong className="font-mono">{displayCmd.expires_in_sec.toFixed(0)}s</strong>
+                </span>
+                <div className="flex gap-1.5">
+                  <button
+                    type="button"
+                    disabled={approveLocked || busy}
+                    onClick={() => handleApprove(displayCmd.command_id)}
+                    className="inline-flex h-8 items-center gap-1 rounded-lg bg-[#16A34A] px-3 text-xs font-semibold text-white hover:bg-[#15803D] disabled:bg-[#CBD5E1]"
+                  >
+                    <CheckCircle2 className="h-3.5 w-3.5" />
+                    {isMock ? 'Approve (Mock)' : 'Approve & Execute'}
+                  </button>
+                  <button type="button" disabled={busy} onClick={() => handleReject(displayCmd.command_id)} className={ghostBtn}>
+                    <XCircle className="h-3.5 w-3.5 text-[#DC2626]" />
+                    Reject
+                  </button>
+                  <button type="button" disabled={busy} onClick={() => handleCancel(displayCmd.command_id)} className={ghostBtn}>
+                    Cancel
+                  </button>
                 </div>
-              )}
-
-              {displayCmd.progress_pct !== null && displayCmd.lifecycle_state !== 'pending' && (
-                <div className="mt-3 space-y-1">
-                  <div className="flex justify-between text-[11px] text-[#64748B]">
-                    <span>Progress</span>
-                    <span className="font-mono font-semibold text-[#087FC1]">{displayCmd.progress_pct.toFixed(1)}%</span>
-                  </div>
-                  <div className="h-1.5 w-full overflow-hidden rounded-full bg-[#E2E8F0]">
-                    <div
-                      className="h-full rounded-full bg-[#087FC1] transition-[width] duration-100"
-                      style={{ width: `${Math.min(100, Math.max(0, displayCmd.progress_pct))}%` }}
-                    />
-                  </div>
-                </div>
-              )}
-
-              {displayCmd.error_message && (
-                <div className="mt-2.5 rounded-lg border border-red-200 bg-red-50 px-3 py-1.5 text-xs text-[#DC2626]">
-                  {displayCmd.error_code}: {displayCmd.error_message}
-                </div>
-              )}
+              </div>
             </section>
           )}
         </div>
@@ -1036,7 +1009,7 @@ export const MotionControl: React.FC = () => {
                 <div className="flex items-center gap-1.5">
                   <button
                     type="button"
-                    disabled={gripperLocked || busy || !status.connected || Boolean(activeCmd)}
+                    disabled={gripperLocked || busy || !status.connected || Boolean(activeCmd && activeCmd.command_type !== 'set_gripper')}
                     onClick={() => handleMoveGripper(0)}
                     className={ghostBtn}
                   >
@@ -1044,7 +1017,7 @@ export const MotionControl: React.FC = () => {
                   </button>
                   <button
                     type="button"
-                    disabled={gripperLocked || busy || !status.connected || Boolean(activeCmd)}
+                    disabled={gripperLocked || busy || !status.connected || Boolean(activeCmd && activeCmd.command_type !== 'set_gripper')}
                     onClick={() => handleMoveGripper(100)}
                     className={ghostBtn}
                   >
@@ -1067,7 +1040,7 @@ export const MotionControl: React.FC = () => {
                 </div>
                 <button
                   type="button"
-                  disabled={gripperLocked || busy || !status.connected || Boolean(activeCmd)}
+                  disabled={gripperLocked || busy || !status.connected || Boolean(activeCmd && activeCmd.command_type !== 'set_gripper')}
                   onClick={() => handleMoveGripper(gripperPosPct)}
                   className="inline-flex h-8 items-center rounded-lg bg-[#087FC1] px-3 text-xs font-semibold text-white hover:bg-[#076EA8] disabled:bg-[#CBD5E1] disabled:text-[#64748B]"
                 >

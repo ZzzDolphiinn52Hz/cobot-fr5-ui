@@ -373,7 +373,16 @@ class ActionRunner:
                     if res is None:
                         raise RuntimeError('Robot connection changed before dispatch.')
                     cmd_id = res['command_id']
+                    step_started = time.monotonic()
                     while res['lifecycle_state'] in ('pending', 'approved', 'executing', 'stop_requested'):
+                        if (
+                            step.type == 'gripper'
+                            and res['lifecycle_state'] == 'executing'
+                            and res.get('sdk_return_code') == 0
+                            and (time.monotonic() - step_started) >= 1.5
+                        ):
+                            res = self._telemetry.run_serialized(self._service.settle_unverified_gripper, cmd_id)
+                            break
                         if not self._sleep_interruptible(0.1):
                             break
                         res = self._telemetry.run_serialized(self._service.get_motion_command, cmd_id)

@@ -1,0 +1,64 @@
+{
+  "project": "FAIRINO FR5 Control Center",
+  "phase": "4.2.1",
+  "generated_utc": "2026-12-01",
+  "platform": {
+    "os": "Windows",
+    "tested_os": "Windows 11 64-bit (10.0.26300)",
+    "supported_os": ["Windows 10 64-bit", "Windows 11 64-bit"],
+    "architecture": "AMD64"
+  },
+  "python": {
+    "tested_version": "3.11.9",
+    "required_major_minor": "3.11",
+    "supported_range": ">=3.11.0,<3.12.0",
+    "architecture": "64bit",
+    "tested_pip_version": "26.3",
+    "venv_dir": ".venv",
+    "lockfiles": {
+      "runtime": "requirements-runtime.lock.txt",
+      "dev": "requirements-dev.lock.txt"
+    }
+  },
+  "node": {
+    "tested_version": "26.13.1",
+    "minimum_major": 20,
+    "recommended": "20.x LTS, 22.x LTS, or 26.x (tested 26.13.1)",
+    "tested_npm_version": "11.20.0",
+    "frontend_dir": "web_frontend",
+    "lockfile": "web_frontend/package-lock.json",
+    "install_command": "npm ci"
+  },
+  "git": {
+    "tested_version": "2.47.1",
+    "required": true
+  },
+  "fairino_sdk": {
+    "sdk_version": "V2.3.2",
+    "target_controller_firmware": "Robot V4.0.2",
+    "bundled_path": "third_party/windows/fairino/Robot.py",
+    "python_path_root": "third_party/windows",
+    "required_python_packages": ["python-mbedtls"]
+  },
+  "assets": {
+    "urdf": "assets/fairino_description/urdf/fairino5_v6.urdf",
+    "mesh_dir": "assets/fairino_description/meshes/fairino5_v6",
+    "required_meshes": [
+      "base_link.STL",
+      "shoulder_link.STL",
+      "upperarm_link.STL",
+      "forearm_link.STL",
+      "wrist1_link.STL",
+      "wrist2_link.STL",
+      "wrist3_link.STL"
+    ]
+  },
+  "safe_defaults": {
+    "config_file": "config/robot_config.yaml",
+    "driver": "mock",
+    "read_only": true,
+    "bind_host": "127.0.0.1",
+    "api_port": 8000,
+    "vite_port": 5173
+  }
+}

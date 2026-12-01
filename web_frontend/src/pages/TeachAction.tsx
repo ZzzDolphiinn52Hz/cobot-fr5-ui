@@ -40,7 +40,6 @@ export const TeachAction: React.FC = () => {
   const [steps, setSteps] = useState<ActionStep[]>([]);
   const [selectedStepId, setSelectedStepId] = useState<string | null>(null);
   const [loopCount, setLoopCount] = useState<number>(1);
-  const [operatorToken, setOperatorToken] = useState('');
   const [feedback, setFeedback] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
 
   // Inline Gripper step drawer state (ELGPS40-100: ID 2, 0% = Open, 100% = Close)
@@ -266,7 +265,7 @@ export const TeachAction: React.FC = () => {
   });
 
   const runActionMutation = useMutation({
-    mutationFn: () => robotApi.runAction(actionName.trim() || 'untitled', steps, loopCount, operatorToken),
+    mutationFn: () => robotApi.runAction(actionName.trim() || 'untitled', steps, loopCount),
     onSuccess: () => {
       stopSimulation();
       queryClient.invalidateQueries({ queryKey: ['action-runner-status'] });
@@ -891,16 +890,6 @@ export const TeachAction: React.FC = () => {
 
           {/* Execution & Simulation Footer */}
           <div className="border-t border-[#F1F5F9] pt-4 space-y-3">
-            <label className="flex items-center gap-2 text-xs text-[#475569]">
-              Khóa phê duyệt
-              <input
-                className="rounded border border-[#E2E8F0] px-2 py-1"
-                type="password"
-                autoComplete="off"
-                value={operatorToken}
-                onChange={(event) => setOperatorToken(event.target.value)}
-              />
-            </label>
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex items-center gap-1.5 text-xs">
                 <span className="font-semibold text-[#64748B]">Loop:</span>

@@ -105,10 +105,9 @@ export const robotApi = {
       body: JSON.stringify({ enabled }),
     }),
   getActionRunnerStatus: () => requestJson<ActionRunnerResponse>('/api/v1/actions/runner/status'),
-  runAction: (name: string, steps: ActionStep[], loopCount = 1, operatorToken = '') =>
+  runAction: (name: string, steps: ActionStep[], loopCount = 1) =>
     requestJson<ActionRunnerResponse>('/api/v1/actions/runner/run', {
       method: 'POST',
-      headers: { 'X-Operator-Approval': operatorToken },
       body: JSON.stringify({ name, steps, loop_count: loopCount }),
     }),
   stopAction: () =>
@@ -136,10 +135,9 @@ export const robotApi = {
       35000,
     ),
   listMcpPlans: () => requestJson<{ plans: AIProposedPlan[] }>('/api/v1/ai/plans'),
-  executeAiPlan: (planId: string, operatorToken: string) =>
+  executeAiPlan: (planId: string) =>
     requestJson<ActionRunnerResponse>('/api/v1/ai/execute-plan', {
       method: 'POST',
-      headers: { 'X-Operator-Approval': operatorToken },
       body: JSON.stringify({ plan_id: planId }),
     }),
 };

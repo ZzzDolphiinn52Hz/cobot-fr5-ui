@@ -128,19 +128,17 @@ class TestPhase4AIMCP(unittest.TestCase):
             self.assertEqual(stop['outcome'], 'requested')
             self.assertEqual(client.post('/api/v1/ai/execute-plan', json={'plan_id': plan['plan_id']}).status_code, 409)
 
-    def test_physical_sequence_approval_requires_operator_credential(self):
+    def test_physical_sequence_approval_does_not_require_operator_credential(self):
         cfg = load_config(ROOT / 'config/robot_config.yaml')
         cfg.update(driver='fairino', read_only=False)
         cfg['motion']['physical_movej_enabled'] = True
-        with patch.dict('os.environ', {'FR5_OPERATOR_APPROVAL_TOKEN': 'phase41-test-credential-only'}):
-            with TestClient(create_app(config=cfg, start_bridge=False)) as client:
-                payload = {'plan_id': 'a' * 32}
-                endpoint = '/api/v1/ai/execute-plan'
-                self.assertEqual(client.post(endpoint, json=payload).status_code, 403)
-                self.assertEqual(client.post(endpoint, json=payload, headers={'X-Operator-Approval': 'incorrect'}).status_code, 403)
-                self.assertEqual(client.post('/api/v1/actions/runner/run', json={
-                    'name': 'Manual', 'steps': [{'type': 'wait', 'wait_sec': 0.1}],
-                }).status_code, 403)
+        with TestClient(create_app(config=cfg, start_bridge=False)) as client:
+            self.assertEqual(client.post('/api/v1/ai/execute-plan', json={
+                'plan_id': 'a' * 32,
+            }).status_code, 409)
+            self.assertEqual(client.post('/api/v1/actions/runner/run', json={
+                'name': 'Manual', 'steps': [{'type': 'wait', 'wait_sec': 0.1}],
+            }).status_code, 200)
 
     def test_plan_expiry_and_session_mismatch_do_not_start(self):
         queue = PlanApprovalQueue(5)
@@ -210,6 +208,7 @@ class TestPhase4AIMCP(unittest.TestCase):
         proxy.GetActualJointPosDegree.return_value = [0, 0, -90, -90, -90, 90, 0]
         proxy.GetActualTCPPose.return_value = [0, 1, 2, 3, 4, 5, 6]
         proxy.GetGripperMotionDone.side_effect = [(0, 0, 0), (0, 0, 1)]
+        proxy.GetGripperCurPosition.return_value = (0, 0, 0)
         proxy.MoveGripper.return_value = 0
         proxy.ActGripper.return_value = 0
         svc = RobotService(driver, motion_manager=manager)
@@ -223,6 +222,7 @@ class TestPhase4AIMCP(unittest.TestCase):
         sdk.GetActualJointPosDegree.assert_not_called()
         sdk.GetRobotRealTimeState.assert_not_called()
         self.assertEqual(proxy.GetGripperMotionDone.call_count, 2)
+        self.assertEqual(proxy.GetGripperCurPosition.call_count, 2)
 
     def test_gripper_missing_feedback_expires_without_confirming(self):
         manager = MotionManager(physical_service_controls_enabled=True, execution_timeout_sec=120)
@@ -295,7 +295,7 @@ class TestPhase4AIMCP(unittest.TestCase):
         self.assertEqual(completed['lifecycle_state'], 'completed')
         self.assertIn('Ignored contradictory SDK fault=1', completed['state_history'][-1]['reason'])
 
-    def test_gripper_sdk_fault_without_fresh_cnde_corroboration_still_fails(self):
+    def test_gripper_sdk_fault_without_fresh_cnde_corroboration_becomes_unknown(self):
         manager = MotionManager(physical_service_controls_enabled=True)
         snapshot = {
             'driver': 'fairino', 'connected': True, 'stale': False, 'host_freshness': 'fresh',
@@ -305,13 +305,39 @@ class TestPhase4AIMCP(unittest.TestCase):
             command_type='set_gripper', requested_speed_pct=10,
             target={'gripper_index': 2, 'gripper_pos_pct': 100},
         )
+        with patch('backend.motion_manager.time.monotonic', return_value=100):
+            command = manager.request_command(request, snapshot)
+            manager.approve_command(command.command_id, snapshot, lambda *_: 0)
+        with patch('backend.motion_manager.time.monotonic', return_value=101):
+            provisional = manager.get_command(command.command_id, {
+                **snapshot, 'gripper_motion_feedback': (1, 1),
+            })
+        self.assertEqual(provisional['lifecycle_state'], 'executing')
+        with patch('backend.motion_manager.time.monotonic', return_value=112):
+            unknown = manager.get_command(command.command_id, snapshot)
+        self.assertEqual(unknown['lifecycle_state'], 'execution_unknown')
+        self.assertIn('SDK fault=1 was not corroborated', unknown['error_message'])
+
+    def test_gripper_direct_position_change_confirms_before_delayed_cnde(self):
+        manager = MotionManager(physical_service_controls_enabled=True)
+        snapshot = {
+            'driver': 'fairino', 'connected': True, 'stale': False, 'host_freshness': 'fresh',
+            'controller_frame': 10, 'gripper_position_pct': 80, 'gripper_fault': 0,
+        }
+        request = MotionRequestCreate(
+            command_type='set_gripper', requested_speed_pct=10,
+            target={'gripper_index': 2, 'gripper_pos_pct': 25},
+        )
         command = manager.request_command(request, snapshot)
         manager.approve_command(command.command_id, snapshot, lambda *_: 0)
-        failed = manager.get_command(command.command_id, {
-            **snapshot, 'gripper_motion_feedback': (1, 1),
+        completed = manager.get_command(command.command_id, {
+            **snapshot,
+            'gripper_motion_feedback': {
+                'fault': 1, 'status': 1, 'position_fault': 1, 'position_pct': 25,
+            },
         })
-        self.assertEqual(failed['lifecycle_state'], 'failed')
-        self.assertIn('SDK=1', failed['error_message'])
+        self.assertEqual(completed['lifecycle_state'], 'completed')
+        self.assertIn('Direct position moved from 80% to 25%', completed['state_history'][-1]['reason'])
 
     def test_stop_with_driver_error_does_not_report_confirmation(self):
         cfg = load_config(ROOT / 'config/robot_config.yaml')

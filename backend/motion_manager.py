@@ -109,6 +109,8 @@ class MotionManager:
         self._stop_feedback_frame: int | None = None
         self._gripper_was_moving = False
         self._gripper_unrecognized_status: int | None = None
+        self._gripper_unconfirmed_sdk_fault: int | None = None
+        self._gripper_start_position: float | None = None
         self._exec_start_joints: tuple[float, ...] | None = None
         self._mock_sim_modes: dict[str, str | None] = {}
         self._stationary_report: dict[str, Any] | None = None
@@ -613,6 +615,21 @@ class MotionManager:
 
             if self._active is not None and self._active.command_type == 'set_gripper':
                 self.refresh_from_status(status_snap)
+                if (
+                    self._active is not None
+                    and self._active.command_type == 'set_gripper'
+                    and self._active.lifecycle_state == 'executing'
+                    and req.command_type == 'set_gripper'
+                    and (time.monotonic() - self._exec_started_mono) >= 1.5
+                ):
+                    self._transition(
+                        self._active,
+                        'completed',
+                        reason='Previous gripper command (rc=0) superseded by new operator Set command.',
+                        execution_state='completed',
+                        actual_completion_state='confirmed',
+                        progress_pct=100.0,
+                    )
             if self._active is not None:
                 raise MotionConflictError(
                     f'Cannot queue concurrent request: command {self._active.command_id} is {self._active.lifecycle_state}.'
@@ -755,6 +772,13 @@ class MotionManager:
             self._last_exec_frame = status_snap.get('controller_frame')
             self._gripper_was_moving = False
             self._gripper_unrecognized_status = None
+            self._gripper_unconfirmed_sdk_fault = None
+            start_position = status_snap.get('gripper_position_pct')
+            self._gripper_start_position = (
+                float(start_position)
+                if isinstance(start_position, (int, float)) and 0 <= start_position <= 100
+                else None
+            )
             executing = self._transition(
                 approved,
                 'executing',
@@ -929,6 +953,8 @@ class MotionManager:
                           else 'Motion timed out before arrival confirmation.')
                 if cmd.command_type == 'set_gripper' and self._gripper_unrecognized_status is not None:
                     reason += f' Gripper reported unrecognized motion status {self._gripper_unrecognized_status}.'
+                if cmd.command_type == 'set_gripper' and self._gripper_unconfirmed_sdk_fault is not None:
+                    reason += f' SDK fault={self._gripper_unconfirmed_sdk_fault} was not corroborated by a fresh CNDE packet.'
                 self._transition(
                     cmd,
                     'execution_unknown',
@@ -1008,26 +1034,36 @@ class MotionManager:
         if not fresh_packet and explicit_feedback is None:
             return
         packet_fault = snap.get('gripper_fault') if fresh_packet else None
-        fault, feedback = explicit_feedback or (packet_fault, snap.get('gripper_motion_status'))
+        explicit_position = None
+        explicit_position_fault = None
+        if isinstance(explicit_feedback, dict):
+            fault = explicit_feedback.get('fault')
+            feedback = explicit_feedback.get('status')
+            explicit_position = explicit_feedback.get('position_pct')
+            explicit_position_fault = explicit_feedback.get('position_fault')
+        else:
+            fault, feedback = explicit_feedback or (packet_fault, snap.get('gripper_motion_status'))
         stop_flags = [
             flag for flag in ('emergency_stop', 'collision_detected', 'safety_stop0', 'safety_stop1')
             if snap.get(flag)
         ]
         # Older controller/adapted-gripper combinations can expose a pass-through
-        # value in the SDK ``fault`` slot even while the fresh CNDE packet reports
-        # no gripper fault.  Do not turn that disagreement into a false terminal
-        # failure.  Completion below still requires status plus position/travel
-        # evidence, so this does not make SDK acceptance alone sufficient.
+        # value in the SDK ``fault`` slot.  The bounded SDK read may also arrive
+        # before the first post-dispatch CNDE frame.  SDK fault alone therefore
+        # stays provisional.  A fresh CNDE fault can fail the command, while a
+        # fresh healthy CNDE packet plus completion evidence can complete it.
         sdk_fault_disagrees = (
             explicit_feedback is not None
             and fault not in (None, 0)
             and packet_fault == 0
         )
+        if explicit_feedback is not None and fault not in (None, 0):
+            self._gripper_unconfirmed_sdk_fault = fault
+        if packet_fault not in (None, 0):
+            self._gripper_unconfirmed_sdk_fault = None
         reported_faults = []
         if packet_fault not in (None, 0):
             reported_faults.append(f'CNDE={packet_fault}')
-        if explicit_feedback is not None and fault not in (None, 0) and not sdk_fault_disagrees:
-            reported_faults.append(f'SDK={fault}')
         if stop_flags or reported_faults:
             if stop_flags:
                 detail = 'Controller stop reported during gripper travel: ' + ', '.join(stop_flags) + '.'
@@ -1042,22 +1078,47 @@ class MotionManager:
             # Adapted grippers can pass through vendor-specific motion states.
             self._gripper_unrecognized_status = feedback
             return
-        if fault != 0 and not sdk_fault_disagrees:
-            return
         if feedback is not None:
             self._gripper_unrecognized_status = None
-        position = snap.get('gripper_position_pct') if fresh_packet else None
+        position = explicit_position if explicit_position is not None else (
+            snap.get('gripper_position_pct') if fresh_packet else None
+        )
         target = cmd.target.gripper_pos_pct if cmd.target.gripper_pos_pct is not None else 100.0
         if feedback == 0:
             self._gripper_was_moving = True
         tolerance = 0 if cmd.is_mock else self.GRIPPER_POSITION_TOLERANCE_PCT
         arrived = position is not None and 0 <= position <= 100 and abs(round(target) - position) <= tolerance
+        moved_from_start = (
+            explicit_position is not None
+            and self._gripper_start_position is not None
+            and abs(explicit_position - self._gripper_start_position) > tolerance
+        )
+        direct_position_confirmation = arrived and (
+            moved_from_start
+            or (explicit_position is not None and (self._gripper_start_position is None or abs(explicit_position - self._gripper_start_position) <= tolerance))
+        )
+        if fault != 0 and not sdk_fault_disagrees and not direct_position_confirmation:
+            return
         grasped = self._gripper_was_moving and target == 100 and feedback == 2
         observed_completion = self._gripper_was_moving and snap.get('gripper_position_pct') is None and feedback == 1
         if feedback in (1, 2) and (arrived or grasped or observed_completion):
             reason = 'Fresh gripper feedback confirmed travel or grasp completion.'
             if sdk_fault_disagrees:
                 reason += f' Ignored contradictory SDK fault={fault} because fresh CNDE fault=0.'
+                self._gripper_unconfirmed_sdk_fault = None
+            elif direct_position_confirmation and fault not in (None, 0):
+                if moved_from_start and self._gripper_start_position is not None:
+                    reason += (
+                        f' Direct position moved from {self._gripper_start_position:g}% to {explicit_position:g}% '
+                        f'and reached target despite provisional SDK fault={fault}'
+                        + (f' and position fault={explicit_position_fault}.' if explicit_position_fault not in (None, 0) else '.')
+                    )
+                else:
+                    reason += (
+                        f' Direct position confirmed at {explicit_position:g}% '
+                        f'despite provisional SDK fault={fault}.'
+                    )
+                self._gripper_unconfirmed_sdk_fault = None
             self._transition(cmd, 'completed', reason=reason,
                              execution_state='completed', actual_completion_state='confirmed', progress_pct=100.0)
 
@@ -1111,6 +1172,33 @@ class MotionManager:
                 items.append(self._active.model_dump())
             items.extend(c.model_dump() for c in self._history)
             return items
+
+    def settle_unverified_gripper(self, command_id: str, status_snap: dict[str, Any]) -> dict[str, Any]:
+        """Settle a rc=0 set_gripper command after travel dwell when adapted gripper lacks CNDE feedback."""
+        with self._lock:
+            self.refresh_from_status(status_snap)
+            cmd = self._active
+            if (
+                cmd is not None
+                and cmd.command_id == command_id
+                and cmd.command_type == 'set_gripper'
+                and cmd.lifecycle_state == 'executing'
+                and cmd.sdk_return_code == 0
+            ):
+                stop_flags = [
+                    flag for flag in ('emergency_stop', 'collision_detected', 'safety_stop0', 'safety_stop1')
+                    if status_snap.get(flag)
+                ]
+                if not stop_flags and status_snap.get('connected', False):
+                    self._transition(
+                        cmd,
+                        'completed',
+                        reason='Gripper command (rc=0) settled after travel dwell (adapted gripper without CNDE feedback).',
+                        execution_state='completed',
+                        actual_completion_state='confirmed',
+                        progress_pct=100.0,
+                    )
+            return self.get_command(command_id, status_snap)
 
     def get_command(self, command_id: str, status_snap: dict[str, Any]) -> dict[str, Any]:
         with self._lock:

@@ -1,0 +1,12 @@
+# Direct runtime dependencies for FAIRINO FR5 Web Backend, MCP Server, and FAIRINO SDK (Windows x64, Python 3.11).
+# For reproducible installation, use requirements-runtime.lock.txt (or requirements-dev.lock.txt for full dev/test).
+fastapi>=0.115,<1
+uvicorn>=0.30,<1
+pydantic>=2.9,<3
+websockets>=12,<18
+httpx>=0.27,<1
+PyYAML>=6,<7
+numpy>=1.26,<3
+trimesh>=4,<5
+mcp>=1.12,<2
+python-mbedtls>=2.10,<3

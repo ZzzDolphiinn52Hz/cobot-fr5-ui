@@ -66,5 +66,5 @@ From workspace root:
 ## Phase 4.1 — Phê duyệt Teach Action và kế hoạch AI/MCP
 
 - External MCP `run_teach_action` gửi đề xuất từ Teach Action của driver hiện hành. Mở **AI/MCP** trong HMI để xem các đề xuất đang chờ cùng các bước và số vòng. **Approve & Run** gửi ID của kế hoạch đã hiển thị. Backend dùng bản chụp đã lưu, hết hạn theo `app.request_ttl_sec`, dùng được một lần trong cùng phiên kết nối.
-- Để duyệt kế hoạch hoặc chạy chuỗi Teach Action với Fairino, đặt `FR5_OPERATOR_APPROVAL_TOKEN` trong môi trường khởi chạy backend. Dùng chuỗi bí mật ngẫu nhiên tối thiểu 24 ký tự, chỉ cấp cho người vận hành. Nhập vào ô **Khóa phê duyệt** trên HMI. Mock Mode không bắt buộc khóa nếu backend chưa cấu hình. Trường này nằm trong bộ nhớ trang và không đi vào chat hoặc cấu hình provider.
+- Kế hoạch AI/MCP và Teach Action không dùng khóa phê duyệt riêng. Người vận hành vẫn phải xem plan và bấm **Approve & Run**. Backend chỉ nhận plan ID do server phát hành, có TTL, dùng một lần và gắn với phiên kết nối hiện hành.
 - Simulation hiển thị nội suy khớp và trình tự thao tác. Preview chưa đánh giá va chạm, vùng làm việc hay quỹ đạo thực. Software STOP có thể trả đã hủy lệnh chờ, đã yêu cầu, đã xác nhận trục dừng hoặc chưa xác định. Đối với Teach Action, runner cần feedback cho lệnh đặt vị trí gripper trước khi sang bước kế tiếp.

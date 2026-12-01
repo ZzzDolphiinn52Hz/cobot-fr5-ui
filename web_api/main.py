@@ -182,7 +182,7 @@ def create_app(
             allow_origins=web_cfg['cors_origins'],
             allow_credentials=False,
             allow_methods=['GET', 'POST', 'DELETE', 'OPTIONS'],
-            allow_headers=['Content-Type', 'X-Request-ID', 'X-Operator-Approval'],
+            allow_headers=['Content-Type', 'X-Request-ID'],
         )
 
     @app_instance.middleware('http')

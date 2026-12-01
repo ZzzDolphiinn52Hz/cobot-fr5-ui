@@ -56,7 +56,6 @@ export const AIMCP: React.FC = () => {
   const [model, setModel] = useState('gemini-3.5-flash-lite');
   const [baseUrl, setBaseUrl] = useState('');
   const [apiKeyInput, setApiKeyInput] = useState('');
-  const [operatorToken, setOperatorToken] = useState('');
   const [configOpen, setConfigOpen] = useState(true);
   const [configMsg, setConfigMsg] = useState<{ ok: boolean; text: string } | null>(null);
 
@@ -297,7 +296,7 @@ export const AIMCP: React.FC = () => {
   });
 
   const executePlanMutation = useMutation({
-    mutationFn: (plan: AIProposedPlan) => robotApi.executeAiPlan(plan.plan_id, operatorToken),
+    mutationFn: (plan: AIProposedPlan) => robotApi.executeAiPlan(plan.plan_id),
     onSuccess: (_, plan) => {
       stopSimulation();
       queryClient.invalidateQueries({ queryKey: ['action-runner-status'] });
@@ -575,17 +574,6 @@ export const AIMCP: React.FC = () => {
             </button>
           </div>
         </div>
-
-        <label className="flex items-center gap-2 border-b border-[#F1F5F9] px-4 py-2 text-xs text-[#475569]">
-          Khóa phê duyệt
-          <input
-            className="rounded border border-[#E2E8F0] px-2 py-1"
-            type="password"
-            autoComplete="off"
-            value={operatorToken}
-            onChange={(event) => setOperatorToken(event.target.value)}
-          />
-        </label>
 
         {/* Quick prompts */}
         <div className="flex flex-wrap gap-1.5 border-b border-[#F1F5F9] bg-[#FAFBFD] px-4 py-2.5">

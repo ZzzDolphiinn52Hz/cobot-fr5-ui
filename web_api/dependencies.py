@@ -2,8 +2,6 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-import hmac
-import os
 import time
 from typing import Any
 
@@ -109,17 +107,8 @@ class AppContainer:
         self.ai_assistant = ai_assistant
         self.authorizer = CommandAuthorizer()
         self.plan_approvals = PlanApprovalQueue(service.ttl)
-        self._operator_token = os.environ.get('FR5_OPERATOR_APPROVAL_TOKEN', '')
         self._stop_generation = 0
         self.started_monotonic = time.monotonic()
-
-    def authorize_operator(self, token: str) -> None:
-        if not self._operator_token and self.config['driver'] == 'mock':
-            return
-        if len(self._operator_token) < 24:
-            raise HTTPException(status_code=403, detail='Physical sequence approval requires a configured operator credential.')
-        if not hmac.compare_digest(token.encode('utf-8'), self._operator_token.encode('utf-8')):
-            raise HTTPException(status_code=403, detail='Invalid operator approval credential.')
 
     def plan_context(self) -> tuple:
         return (

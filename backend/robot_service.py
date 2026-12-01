@@ -255,6 +255,11 @@ class RobotService:
             snap = self._fresh_status_for_motion()
             return self.motion_manager.get_command(command_id, snap)
 
+    def settle_unverified_gripper(self, command_id: str) -> dict:
+        with self.lock:
+            snap = self._fresh_status_for_motion()
+            return self.motion_manager.settle_unverified_gripper(command_id, snap)
+
     def verify_stationary(self, fr5_model=None) -> dict:
         with self.lock:
             verifier = getattr(self.driver, 'verify_stationary', None)
