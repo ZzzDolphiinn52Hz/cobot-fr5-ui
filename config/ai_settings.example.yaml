@@ -1,0 +1,7 @@
+# Copy to ai_settings.local.yaml or configure the provider in TeleKin.
+# Add the personal access token through the UI.
+provider: devmate
+model: claude-haiku-5-5
+base_url: https://devmate.bosch.com/api/v3
+proxy_url: ''  # Empty uses the process/system proxy configuration supported by HTTPX.
+use_os_trust: true

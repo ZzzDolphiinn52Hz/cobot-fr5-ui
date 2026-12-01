@@ -56,6 +56,8 @@ export const AIMCP: React.FC = () => {
   const [model, setModel] = useState('gemini-3.5-flash-lite');
   const [baseUrl, setBaseUrl] = useState('');
   const [apiKeyInput, setApiKeyInput] = useState('');
+  const [proxyUrl, setProxyUrl] = useState('');
+  const [useOsTrust, setUseOsTrust] = useState(true);
   const [configOpen, setConfigOpen] = useState(true);
   const [configMsg, setConfigMsg] = useState<{ ok: boolean; text: string } | null>(null);
 
@@ -86,6 +88,7 @@ export const AIMCP: React.FC = () => {
   const aiConfigQuery = useQuery({
     queryKey: ['ai-config'],
     queryFn: robotApi.getAiConfig,
+    refetchOnWindowFocus: false,
   });
 
   const motionStatusQuery = useQuery({
@@ -118,7 +121,9 @@ export const AIMCP: React.FC = () => {
     setProvider(cfg.provider);
     setModel(cfg.model);
     setBaseUrl(cfg.base_url);
-    if (cfg.ready) setConfigOpen(false);
+    setProxyUrl(cfg.proxy_url);
+    setUseOsTrust(cfg.use_os_trust);
+    if (cfg.ready && cfg.provider !== 'devmate') setConfigOpen(false);
   }, [aiConfigQuery.data]);
 
   useEffect(() => {
@@ -239,22 +244,31 @@ export const AIMCP: React.FC = () => {
     mutationFn: () =>
       robotApi.updateAiConfig({
         provider,
-        model: model.trim() || 'gemini-3.5-flash-lite',
+        model: model.trim(),
         base_url: baseUrl.trim(),
-        api_key: apiKeyInput.trim() ? apiKeyInput.trim() : null,
+        api_key: apiKeyInput.trim() || null,
+        proxy_url: proxyUrl.trim(),
+        use_os_trust: useOsTrust,
       }),
     onSuccess: (res) => {
-      queryClient.invalidateQueries({ queryKey: ['ai-config'] });
+      queryClient.setQueryData(['ai-config'], res);
       setApiKeyInput('');
       setConfigMsg({
         ok: true,
         text: `Đã lưu cấu hình (${res.config.provider} · ${res.config.model}).`,
       });
-      if (res.config.ready) setConfigOpen(false);
+      if (res.config.ready && res.config.provider !== 'devmate') setConfigOpen(false);
     },
     onError: (err: unknown) => {
       setConfigMsg({ ok: false, text: err instanceof Error ? err.message : 'Lưu cấu hình thất bại.' });
     },
+  });
+
+  const testConnectionMutation = useMutation({
+    mutationFn: robotApi.testAiConnection,
+    onMutate: () => setConfigMsg(null),
+    onSuccess: (res) => queryClient.setQueryData(['ai-config'], res),
+    onError: (err: Error) => setConfigMsg({ ok: false, text: err.message }),
   });
 
   const chatMutation = useMutation({
@@ -331,8 +345,18 @@ export const AIMCP: React.FC = () => {
   };
 
   const applyProviderPreset = (next: AIProviderType) => {
+    if (next === provider) return;
     setProvider(next);
-    if (next === 'gemini') {
+    setApiKeyInput('');
+    setConfigMsg(null);
+    const saved = aiConfigQuery.data?.config;
+    if (saved?.provider === next) {
+      setModel(saved.model);
+      setBaseUrl(saved.base_url);
+    } else if (next === 'devmate') {
+      setModel('claude-haiku-5-5');
+      setBaseUrl('https://devmate.bosch.com/api/v3');
+    } else if (next === 'gemini') {
       setModel('gemini-3.5-flash-lite');
       setBaseUrl('');
     } else if (next === 'openai_compatible') {
@@ -349,6 +373,15 @@ export const AIMCP: React.FC = () => {
   const canExecute = isMock || Boolean(capabilities?.physical_motion_enabled);
   const runner = runnerQuery.data?.runner;
   const aiCfg = aiConfigQuery.data?.config;
+  const isDevmate = provider === 'devmate';
+  const hasSavedKey = aiCfg?.provider === provider && aiCfg.has_api_key
+    && (provider === 'gemini' || aiCfg.base_url === baseUrl.trim());
+  const configDirty = !aiCfg || provider !== aiCfg.provider || model.trim() !== aiCfg.model
+    || baseUrl.trim() !== aiCfg.base_url || Boolean(apiKeyInput.trim())
+    || (isDevmate && (proxyUrl.trim() !== aiCfg.proxy_url || useOsTrust !== aiCfg.use_os_trust));
+  const connection = isDevmate && !configDirty ? aiCfg.connection : null;
+  const configBusy = saveConfigMutation.isPending || testConnectionMutation.isPending;
+  const providerReady = isDevmate ? connection?.verified : !configDirty && aiCfg?.ready;
 
   return (
     <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
@@ -394,19 +427,22 @@ export const AIMCP: React.FC = () => {
             </div>
             <span
               className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-bold ${
-                aiCfg?.ready ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800'
+                providerReady ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800'
               }`}
             >
-              {aiCfg?.ready ? <CheckCircle2 className="h-3 w-3" /> : <KeyRound className="h-3 w-3" />}
-              {aiCfg?.ready ? `${aiCfg.provider} · Ready` : 'Cần API Key'}
+              {providerReady ? <CheckCircle2 className="h-3 w-3" /> : <KeyRound className="h-3 w-3" />}
+              {isDevmate
+                ? (connection?.verified ? 'Devmate verified' : 'Devmate unverified')
+                : (providerReady ? 'Ready' : 'Chưa sẵn sàng')}
             </span>
           </button>
 
           {configOpen && (
             <div className="mt-3.5 space-y-3 border-t border-[#F1F5F9] pt-3.5 text-xs">
-              <div className="grid grid-cols-3 gap-1.5">
+              <div className="grid grid-cols-2 gap-1.5">
                 {[
-                  { id: 'gemini' as const, label: 'Gemini (Free)' },
+                  { id: 'devmate' as const, label: 'Bosch Devmate' },
+                  { id: 'gemini' as const, label: 'Gemini' },
                   { id: 'openai_compatible' as const, label: 'Ollama / OpenAI' },
                   { id: 'local_demo' as const, label: 'Offline Demo' },
                 ].map((opt) => (
@@ -414,6 +450,8 @@ export const AIMCP: React.FC = () => {
                     key={opt.id}
                     type="button"
                     onClick={() => applyProviderPreset(opt.id)}
+                    disabled={configBusy}
+                    aria-pressed={provider === opt.id}
                     className={`rounded-lg border px-2 py-2 text-[11px] font-bold transition-colors ${
                       provider === opt.id
                         ? 'border-[#0D9488] bg-[#0D9488] text-white'
@@ -432,29 +470,58 @@ export const AIMCP: React.FC = () => {
                       <span className="font-semibold text-[#475569]">Model</span>
                       <input
                         type="text"
+                        disabled={configBusy}
                         value={model}
                         onChange={(e) => setModel(e.target.value)}
                         className="w-full rounded-lg border border-[#CBD5E1] px-2.5 py-1.5 text-xs font-medium text-[#0F172A] focus:border-[#0D9488] focus:outline-none"
                       />
                     </label>
-                    {provider === 'openai_compatible' && (
+                    {(isDevmate || provider === 'openai_compatible') && (
                       <label className="space-y-1">
                         <span className="font-semibold text-[#475569]">Base URL</span>
                         <input
                           type="text"
+                          disabled={configBusy}
                           value={baseUrl}
                           onChange={(e) => setBaseUrl(e.target.value)}
-                          placeholder="http://localhost:11434/v1"
+                          placeholder={isDevmate ? 'https://devmate.bosch.com/api/v3' : 'http://localhost:11434/v1'}
                           className="w-full rounded-lg border border-[#CBD5E1] px-2.5 py-1.5 text-xs font-medium text-[#0F172A] focus:border-[#0D9488] focus:outline-none"
                         />
                       </label>
                     )}
                   </div>
 
+                  {isDevmate && (
+                    <div className="space-y-2.5">
+                      <label className="block space-y-1">
+                        <span className="font-semibold text-[#475569]">Corporate proxy URL</span>
+                        <input
+                          type="text"
+                          disabled={configBusy}
+                          value={proxyUrl}
+                          onChange={(e) => setProxyUrl(e.target.value)}
+                          placeholder="Optional HTTP or HTTPS proxy URL"
+                          className="w-full rounded-lg border border-[#CBD5E1] px-2.5 py-1.5 text-xs focus:border-[#0D9488] focus:outline-none"
+                        />
+                      </label>
+                      <label className="flex items-center gap-2 font-semibold text-[#475569]">
+                        <input
+                          type="checkbox"
+                          checked={useOsTrust}
+                          disabled={configBusy}
+                          onChange={(e) => setUseOsTrust(e.target.checked)}
+                          className="accent-[#0D9488]"
+                        />
+                        Use OS certificate trust
+                      </label>
+                    </div>
+                  )}
+
                   <label className="block space-y-1">
                     <div className="flex items-center justify-between">
                       <span className="font-semibold text-[#475569]">
-                        API Key {aiCfg?.has_api_key ? `(đã lưu: ${aiCfg.masked_api_key})` : ''}
+                        {isDevmate ? 'Personal Access Token' : 'API Key'}
+                        {hasSavedKey ? ' (saved)' : ''}
                       </span>
                       {provider === 'gemini' && (
                         <a
@@ -469,14 +536,14 @@ export const AIMCP: React.FC = () => {
                     </div>
                     <input
                       type="password"
+                      autoComplete="new-password"
+                      disabled={configBusy}
                       value={apiKeyInput}
                       onChange={(e) => setApiKeyInput(e.target.value)}
                       placeholder={
-                        aiCfg?.has_api_key
-                          ? 'Để trống để giữ key hiện tại, hoặc dán key mới...'
-                          : provider === 'gemini'
-                            ? 'Dán Gemini API Key (AIza...) — lưu local, không push GitHub'
-                            : 'Để trống nếu dùng Ollama local, hoặc dán OpenAI key (sk-...)'
+                        hasSavedKey
+                          ? 'Leave blank to keep the saved credential'
+                          : isDevmate ? 'Devmate PAT' : provider === 'gemini' ? 'Gemini API Key' : 'Optional for Ollama local'
                       }
                       className="w-full rounded-lg border border-[#CBD5E1] px-2.5 py-1.5 text-xs text-[#0F172A] focus:border-[#0D9488] focus:outline-none"
                     />
@@ -488,15 +555,35 @@ export const AIMCP: React.FC = () => {
                 <span className="text-[11px] text-[#64748B]">
                   Lưu tại <code>config/ai_settings.local.yaml</code> (đã gitignore).
                 </span>
+                {isDevmate && (
+                  <button
+                    type="button"
+                    disabled={configDirty || !hasSavedKey || configBusy}
+                    onClick={() => testConnectionMutation.mutate()}
+                    className="rounded-lg border border-[#0D9488] px-3 py-1.5 text-xs font-bold text-[#0D9488] disabled:opacity-50"
+                  >
+                    {testConnectionMutation.isPending ? 'Testing...' : 'Test Connection'}
+                  </button>
+                )}
                 <button
                   type="button"
-                  disabled={saveConfigMutation.isPending}
+                  disabled={configBusy}
                   onClick={() => saveConfigMutation.mutate()}
                   className="rounded-lg bg-[#0D9488] px-3.5 py-1.5 text-xs font-bold text-white hover:bg-[#0F766E] disabled:opacity-50"
                 >
                   {saveConfigMutation.isPending ? 'Đang lưu...' : 'Save Config'}
                 </button>
               </div>
+
+              {isDevmate && configDirty && (
+                <p className="text-[11px] text-[#64748B]">Save Config to test these settings.</p>
+              )}
+              {connection && (
+                <div role="status" className="rounded-lg border border-[#E2E8F0] px-2.5 py-1.5 text-[11px] text-[#475569]">
+                  <p>{connection.message}</p>
+                  {connection.tool_message && <p>{connection.tool_message}</p>}
+                </div>
+              )}
 
               {configMsg && (
                 <div

@@ -2,7 +2,6 @@
 from __future__ import annotations
 
 import unittest
-from pathlib import Path
 
 from fastapi.testclient import TestClient
 
@@ -27,15 +26,17 @@ class WebFrontendServingTests(unittest.TestCase):
             self.skipTest('web_frontend/dist/index.html not built yet')
 
         cfg = load_config('config/robot_config.yaml')
-        app = create_app(config=cfg)
+        cfg['driver'] = 'mock'
+        app = create_app(config=cfg, start_bridge=False)
+        index_html = dist_index.read_bytes()
         with TestClient(app) as client:
             r_root = client.get('/')
             self.assertEqual(r_root.status_code, 200)
-            self.assertIn('FR5 Control Center', r_root.text)
+            self.assertEqual(r_root.content, index_html)
 
             r_route = client.get('/motion')
             self.assertEqual(r_route.status_code, 200)
-            self.assertIn('FR5 Control Center', r_route.text)
+            self.assertEqual(r_route.content, index_html)
 
             r_health = client.get('/api/v1/health')
             self.assertEqual(r_health.status_code, 200)

@@ -2,7 +2,7 @@ import type {
   AIChatResponse,
   AIConfigResponse,
   AIProposedPlan,
-  AIProviderType,
+  AIConfigUpdate,
   ActionDeleteResponse,
   ActionDetailResponse,
   ActionListResponse,
@@ -115,16 +115,13 @@ export const robotApi = {
       method: 'POST',
     }),
   getAiConfig: () => requestJson<AIConfigResponse>('/api/v1/ai/config'),
-  updateAiConfig: (payload: {
-    provider: AIProviderType;
-    model: string;
-    base_url?: string;
-    api_key?: string | null;
-  }) =>
+  updateAiConfig: (payload: AIConfigUpdate) =>
     requestJson<AIConfigResponse>('/api/v1/ai/config', {
       method: 'POST',
       body: JSON.stringify(payload),
     }),
+  testAiConnection: () =>
+    requestJson<AIConfigResponse>('/api/v1/ai/test-connection', { method: 'POST' }, 65000),
   aiChat: (message: string, history: Array<{ role: 'user' | 'assistant'; content: string }>) =>
     requestJson<AIChatResponse>(
       '/api/v1/ai/chat',

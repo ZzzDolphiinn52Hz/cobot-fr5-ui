@@ -52,7 +52,7 @@ class TestPhase4AIMCP(unittest.TestCase):
                 pub = r_upd.json()['config']
                 self.assertTrue(pub['has_api_key'])
                 self.assertTrue(pub['ready'])
-                self.assertEqual(pub['masked_api_key'], 'AIza...3456')
+                self.assertEqual(pub['masked_api_key'], '********')
                 self.assertNotIn('FakeTestSecretKey', r_upd.text)
 
                 # 2. Switch to local_demo for deterministic offline chat verification

@@ -7,6 +7,7 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 from backend.action_manager import TeachActionRunRequest
 from backend.ai_assistant import AIChatRequest, AIConfigUpdate
+from backend.ai_transport import AIProviderError
 from backend.config import is_physical_movej_unlocked, is_physical_service_controls_unlocked
 from web_api.dependencies import AppContainer, RequestContext, get_container, get_request_context
 
@@ -33,8 +34,24 @@ async def update_ai_config(
     ctx: RequestContext = Depends(get_request_context),
 ):
     container.authorizer.authorize_connection_control(ctx)
-    updated = await asyncio.to_thread(container.ai_assistant.update_config, body)
+    try:
+        updated = await asyncio.to_thread(container.ai_assistant.update_config, body)
+    except AIProviderError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from None
     return {'request_id': ctx.request_id, 'config': updated}
+
+
+@router.post('/test-connection')
+async def test_ai_connection(
+    container: AppContainer = Depends(get_container),
+    ctx: RequestContext = Depends(get_request_context),
+):
+    container.authorizer.authorize_connection_control(ctx)
+    try:
+        config = await asyncio.to_thread(container.ai_assistant.test_connection)
+    except AIProviderError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from None
+    return {'request_id': ctx.request_id, 'config': config}
 
 
 @router.post('/chat')
@@ -51,10 +68,12 @@ async def ai_chat(
         if plan is not None:
             sequence = TeachActionRunRequest.model_validate({key: plan[key] for key in ('name', 'steps', 'loop_count')})
             result['proposed_plan'] = container.plan_approvals.propose(sequence, 'ai', plan['summary'], context)
-    except ValidationError as exc:
-        raise HTTPException(status_code=422, detail='AI proposal contains invalid steps.') from exc
-    except RuntimeError as exc:
-        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
+    except AIProviderError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from None
+    except ValidationError:
+        raise HTTPException(status_code=422, detail='AI proposal contains invalid steps.') from None
+    except (AttributeError, IndexError, KeyError, RuntimeError, TypeError, ValueError):
+        raise HTTPException(status_code=400, detail='The AI request could not be completed.') from None
     return {'request_id': ctx.request_id, **result}
 
 

@@ -513,7 +513,25 @@ export interface ActionStopResponse {
   runner: ActionRunnerState & { stop_outcome: SoftwareStopOutcome };
 }
 
-export type AIProviderType = 'gemini' | 'openai_compatible' | 'local_demo';
+export type AIProviderType = 'devmate' | 'gemini' | 'openai_compatible' | 'local_demo';
+
+export interface AIConfigUpdate {
+  provider: AIProviderType;
+  model: string;
+  base_url?: string;
+  api_key?: string | null;
+  proxy_url?: string;
+  use_os_trust?: boolean;
+}
+
+export interface AIConnectionStatus {
+  verified: boolean;
+  category: string;
+  message: string;
+  tool_calls_verified: boolean;
+  tool_error_category?: string;
+  tool_message?: string;
+}
 
 export interface AIConfigState {
   provider: AIProviderType;
@@ -521,6 +539,9 @@ export interface AIConfigState {
   base_url: string;
   has_api_key: boolean;
   masked_api_key: string;
+  proxy_url: string;
+  use_os_trust: boolean;
+  connection: AIConnectionStatus | null;
   ready: boolean;
   tools: string[];
 }

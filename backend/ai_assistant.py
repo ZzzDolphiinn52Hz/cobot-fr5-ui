@@ -16,10 +16,18 @@ import re
 import tempfile
 from threading import RLock
 from typing import Any, Literal
-import urllib.error
-import urllib.request
+from urllib.parse import quote, unquote, urlsplit
+
+import httpx
 import yaml
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, SecretStr
+
+from backend.ai_transport import AIProviderError, checked_url, open_client, post_json, redact_secrets
+
+DEVMATE_BASE_URL = 'https://devmate.bosch.com/api/v3'
+DEVMATE_MODEL = 'claude-haiku-5-5'
+OLLAMA_BASE_URL = 'http://localhost:11434/v1'
+AIProvider = Literal['devmate', 'gemini', 'openai_compatible', 'local_demo']
 
 
 DEFAULT_SYSTEM_PROMPT = """You are the FR5 Industrial Cobot AI Assistant inside FR5 Control Center.
@@ -37,10 +45,12 @@ CRITICAL SAFETY RULES:
 class AIConfigUpdate(BaseModel):
     model_config = ConfigDict(extra='forbid')
 
-    provider: Literal['gemini', 'openai_compatible', 'local_demo'] = 'gemini'
-    model: str = Field(default='gemini-3.5-flash-lite', min_length=1, max_length=120)
+    provider: AIProvider = 'gemini'
+    model: str = Field(default='', max_length=120)
     base_url: str = Field(default='', max_length=300)
-    api_key: str | None = Field(default=None, max_length=300)
+    api_key: SecretStr | None = Field(default=None, max_length=4096)
+    proxy_url: str = Field(default='', max_length=300)
+    use_os_trust: bool = True
 
 
 class ChatMessage(BaseModel):
@@ -57,13 +67,21 @@ class AIChatRequest(BaseModel):
     history: list[ChatMessage] = Field(default_factory=list, max_length=20)
 
 
-def _mask_key(key: str) -> str:
-    clean = (key or '').strip()
-    if not clean:
-        return ''
-    if len(clean) <= 8:
-        return '*' * len(clean)
-    return f'{clean[:4]}...{clean[-4:]}'
+def _base_url(provider: str, value: str) -> str:
+    if provider == 'devmate':
+        return checked_url(value or DEVMATE_BASE_URL, https_only=True)
+    if provider == 'openai_compatible':
+        return checked_url(value or OLLAMA_BASE_URL)
+    return ''
+
+
+def _secrets(cfg: dict[str, Any]) -> tuple[str, ...]:
+    return tuple(sorted({entry['key'] for entry in cfg['credentials'].values()}, key=len, reverse=True))
+
+
+def _secret_in_url(url: str, secrets: tuple[str, ...]) -> bool:
+    decoded = unquote(url)
+    return any(key in url or key in decoded for key in secrets)
 
 
 MCP_TOOL_SPECS: list[dict[str, Any]] = [
@@ -157,33 +175,67 @@ class AIAssistantService:
     def __init__(self, settings_path: str | Path):
         self._path = Path(settings_path)
         self._lock = RLock()
-        self._config: dict[str, Any] = self._load_settings()
-
-    def _default_settings(self) -> dict[str, Any]:
-        env_gemini = os.environ.get('GEMINI_API_KEY', '').strip()
-        env_openai = os.environ.get('OPENAI_API_KEY', '').strip()
-        if env_gemini:
-            return {'provider': 'gemini', 'model': 'gemini-3.5-flash-lite', 'base_url': '', 'api_key': env_gemini}
-        if env_openai:
-            return {
-                'provider': 'openai_compatible',
-                'model': 'gpt-4o-mini',
-                'base_url': 'https://api.openai.com/v1',
-                'api_key': env_openai,
-            }
-        return {'provider': 'gemini', 'model': 'gemini-3.5-flash-lite', 'base_url': '', 'api_key': ''}
+        self._config = self._load_settings()
+        self._connection: dict[str, Any] | None = None
 
     def _load_settings(self) -> dict[str, Any]:
-        defaults = self._default_settings()
-        if not self._path.exists():
-            return defaults
+        gemini = os.environ.get('GEMINI_API_KEY', '').strip()
+        openai = os.environ.get('OPENAI_API_KEY', '').strip()
+        provider = 'openai_compatible' if openai and not gemini else 'gemini'
+        defaults: dict[str, Any] = {
+            'provider': provider,
+            'model': 'gpt-4o-mini' if provider == 'openai_compatible' else 'gemini-3.5-flash-lite',
+            'base_url': 'https://api.openai.com/v1' if provider == 'openai_compatible' else '',
+            'proxy_url': '',
+            'use_os_trust': True,
+        }
+        credentials = {}
+        if gemini:
+            credentials['gemini'] = {'key': gemini, 'base_url': '', 'environment': True}
+        if openai:
+            credentials['openai_compatible'] = {'key': openai, 'base_url': 'https://api.openai.com/v1', 'environment': True}
+
         try:
-            raw = yaml.safe_load(self._path.read_text(encoding='utf-8')) or {}
-            if isinstance(raw, dict):
-                defaults.update({k: v for k, v in raw.items() if v is not None})
-        except Exception:
-            pass
+            raw = yaml.safe_load(self._path.read_text(encoding='utf-8'))
+        except (OSError, ValueError, yaml.YAMLError):
+            raw = None
+        if isinstance(raw, dict):
+            defaults.update({k: raw[k] for k in defaults if isinstance(raw.get(k), type(defaults[k]))})
+            if defaults['provider'] not in ('gemini', 'openai_compatible', 'devmate', 'local_demo'):
+                defaults['provider'] = provider
+            stored = raw.get('credentials')
+            if isinstance(stored, dict):
+                for name, entry in stored.items():
+                    if isinstance(entry, dict) and isinstance(entry.get('key'), str) and entry['key'].strip():
+                        credentials[name] = {'key': entry['key'].strip(), 'base_url': str(entry.get('base_url') or '')}
+            legacy_key = raw.get('api_key')
+            if isinstance(legacy_key, str) and legacy_key.strip() and defaults['provider'] != 'local_demo':
+                try:
+                    endpoint = _base_url(defaults['provider'], str(defaults['base_url']))
+                except AIProviderError:
+                    endpoint = ''
+                credentials[defaults['provider']] = {'key': legacy_key.strip(), 'base_url': endpoint}
+        defaults['credentials'] = credentials
         return defaults
+
+    @staticmethod
+    def _endpoint_and_key(cfg: dict[str, Any]) -> tuple[str, str]:
+        provider = cfg['provider']
+        endpoint = _base_url(provider, str(cfg['base_url']))
+        if _secret_in_url(endpoint, _secrets(cfg)):
+            raise AIProviderError('configuration', 'Remove credentials from the AI base URL.')
+        entry = cfg['credentials'].get(provider, {})
+        key = entry.get('key', '') if entry.get('base_url') == endpoint else ''
+        return endpoint, key
+
+    @staticmethod
+    def _client(cfg: dict[str, Any]) -> httpx.Client:
+        if cfg['provider'] == 'devmate':
+            proxy = str(cfg.get('proxy_url') or '')
+            if _secret_in_url(proxy, _secrets(cfg)):
+                raise AIProviderError('proxy', 'Remove credentials from the proxy URL.')
+            return open_client(proxy_url=proxy, use_os_trust=cfg['use_os_trust'] is True)
+        return open_client()
 
     def _save_settings(self, cfg: dict[str, Any]) -> None:
         self._path.parent.mkdir(parents=True, exist_ok=True)
@@ -194,7 +246,10 @@ class AIAssistantService:
         )
         try:
             with os.fdopen(fd, 'w', encoding='utf-8') as f:
-                yaml.safe_dump(cfg, f, sort_keys=False, allow_unicode=True)
+                stored_credentials = {
+                    name: entry for name, entry in cfg['credentials'].items() if not entry.get('environment')
+                }
+                yaml.safe_dump({**cfg, 'credentials': stored_credentials}, f, sort_keys=False, allow_unicode=True)
                 f.flush()
                 os.fsync(f.fileno())
             os.replace(tmp_name, self._path)
@@ -207,35 +262,97 @@ class AIAssistantService:
 
     def get_public_config(self) -> dict[str, Any]:
         with self._lock:
-            key = str(self._config.get('api_key') or '')
-            provider = str(self._config.get('provider') or 'gemini')
+            cfg = self._config
+            provider = cfg['provider']
+            try:
+                base_url, key = self._endpoint_and_key(cfg)
+            except AIProviderError:
+                base_url, key = '', ''
+            proxy_url = ''
+            try:
+                if cfg['proxy_url'] and not _secret_in_url(str(cfg['proxy_url']), _secrets(cfg)):
+                    proxy_url = checked_url(str(cfg['proxy_url']), proxy=True)
+            except AIProviderError:
+                pass
             return {
                 'provider': provider,
-                'model': str(self._config.get('model') or 'gemini-3.5-flash-lite'),
-                'base_url': str(self._config.get('base_url') or ''),
-                'has_api_key': bool(key.strip()),
-                'masked_api_key': _mask_key(key),
+                'model': redact_secrets(str(cfg['model']), _secrets(cfg)),
+                'base_url': base_url,
+                'proxy_url': proxy_url if provider == 'devmate' else '',
+                'use_os_trust': cfg['use_os_trust'] is True,
+                'has_api_key': bool(key),
+                'masked_api_key': '********' if key else '',
                 'ready': (
                     provider == 'local_demo'
-                    or (provider == 'openai_compatible' and 'localhost' in str(self._config.get('base_url') or '').lower())
-                    or (provider == 'openai_compatible' and '127.0.0.1' in str(self._config.get('base_url') or '').lower())
-                    or bool(key.strip())
+                    or (provider == 'openai_compatible' and urlsplit(base_url).hostname in ('localhost', '127.0.0.1', '::1'))
+                    or bool(key)
                 ),
-                'tools': [t['name'] for t in MCP_TOOL_SPECS],
+                'connection': self._connection,
+                'tools': (
+                    [t['name'] for t in MCP_TOOL_SPECS]
+                    if provider != 'devmate' or (self._connection and self._connection['tool_calls_verified'])
+                    else []
+                ),
             }
 
     def update_config(self, body: AIConfigUpdate) -> dict[str, Any]:
         with self._lock:
-            next_cfg = dict(self._config)
-            next_cfg['provider'] = body.provider
-            next_cfg['model'] = body.model.strip()
-            next_cfg['base_url'] = body.base_url.strip()
-            if body.api_key is not None:
-                # Allow preserving existing key if frontend sends empty/None, or clearing with explicit ""
-                if body.api_key.strip():
-                    next_cfg['api_key'] = body.api_key.strip()
-            self._config = next_cfg
-            self._save_settings(next_cfg)
+            previous = self._config
+            model = body.model.strip() or {
+                'devmate': DEVMATE_MODEL, 'gemini': 'gemini-3.5-flash-lite',
+                'openai_compatible': 'qwen2.5:7b', 'local_demo': 'offline-demo',
+            }[body.provider]
+            endpoint = _base_url(body.provider, body.base_url.strip())
+            proxy = checked_url(body.proxy_url.strip(), proxy=True) if body.provider == 'devmate' and body.proxy_url.strip() else ''
+            credentials = dict(previous['credentials'])
+            key = body.api_key.get_secret_value().strip() if body.api_key is not None else ''
+            if key and body.provider != 'local_demo':
+                if not key.isascii() or not all(32 < ord(char) < 127 for char in key):
+                    raise AIProviderError('authentication', 'Enter a valid API key or personal access token.')
+                credentials[body.provider] = {'key': key, 'base_url': endpoint}
+            next_cfg = {
+                'provider': body.provider, 'model': model, 'base_url': endpoint, 'credentials': credentials,
+                'proxy_url': proxy if body.provider == 'devmate' else previous['proxy_url'],
+                'use_os_trust': body.use_os_trust if body.provider == 'devmate' else previous['use_os_trust'],
+            }
+            if _secret_in_url(endpoint, _secrets(next_cfg)) or _secret_in_url(proxy, _secrets(next_cfg)):
+                raise AIProviderError('configuration', 'Remove credentials from the base and proxy URLs.')
+            if any(secret in model for secret in _secrets(next_cfg)):
+                raise AIProviderError('configuration', 'Remove credentials from the model name.')
+            try:
+                self._save_settings(next_cfg)
+            except OSError:
+                raise AIProviderError('configuration', 'The local AI settings could not be saved.') from None
+            if next_cfg != previous:
+                self._connection = None
+                self._config = next_cfg
+            return self.get_public_config()
+
+    def test_connection(self) -> dict[str, Any]:
+        with self._lock:
+            cfg = self._config
+        if cfg['provider'] != 'devmate':
+            raise AIProviderError('configuration', 'Save the Bosch Devmate configuration before testing.')
+
+        try:
+            with self._client(cfg) as client:
+                self._probe_devmate(client, cfg)
+                connection = {'verified': True, 'category': 'verified', 'message': 'Chat completion verified.'}
+                try:
+                    self._probe_devmate(client, cfg, check_tools=True)
+                except AIProviderError as exc:
+                    connection.update(tool_calls_verified=False, tool_error_category=exc.category, tool_message=str(exc))
+                else:
+                    connection.update(tool_calls_verified=True, tool_message='Synthetic tool round trip verified.')
+        except AIProviderError as exc:
+            connection = {
+                'verified': False, 'category': exc.category, 'message': str(exc), 'tool_calls_verified': False,
+            }
+
+        with self._lock:
+            if self._config is not cfg:
+                raise AIProviderError('configuration', 'The AI configuration changed during the test. Test it again.')
+            self._connection = connection
             return self.get_public_config()
 
     # ------------------------------------------------------------------
@@ -398,33 +515,102 @@ class AIAssistantService:
     # ------------------------------------------------------------------
     # Chat Entrypoint
     # ------------------------------------------------------------------
+    @staticmethod
+    def _completion_message(response: dict[str, Any]) -> dict[str, Any]:
+        choices = response.get('choices')
+        if isinstance(choices, list) and choices and isinstance(choices[0], dict):
+            message = choices[0].get('message')
+            if isinstance(message, dict) and message.get('role') == 'assistant':
+                return message
+        raise AIProviderError('protocol', 'The AI provider returned an invalid chat message.')
+
+    @staticmethod
+    def _tool_call(call: Any) -> tuple[str, str, dict[str, Any]]:
+        try:
+            if call['type'] != 'function' or not isinstance(call['id'], str) or not call['id']:
+                raise ValueError
+            fn = call['function']
+            name = fn['name']
+            args = json.loads(fn['arguments'])
+            if not isinstance(name, str) or not name or not isinstance(args, dict):
+                raise ValueError
+            return call['id'], name, args
+        except (KeyError, TypeError, ValueError):
+            raise AIProviderError('tool_calls', 'The model returned an invalid tool call.') from None
+
+    def _probe_devmate(self, client: httpx.Client, cfg: dict[str, Any], *, check_tools: bool = False) -> None:
+        endpoint, key = self._endpoint_and_key(cfg)
+        if not key:
+            raise AIProviderError('authentication', 'Save a Devmate personal access token for this base URL.')
+        url = f'{endpoint}/chat/completions'
+        headers = {'Authorization': f'Bearer {key}'}
+        messages: list[dict[str, Any]] = [{
+            'role': 'user',
+            'content': (
+                'Call telekin_connection_probe with value "ping". After it returns, reply with its result.'
+                if check_tools else 'Reply with the single word OK.'
+            ),
+        }]
+        payload = {'model': cfg['model'], 'messages': messages, 'stream': False}
+        if check_tools:
+            payload['tools'] = [{
+                'type': 'function',
+                'function': {
+                    'name': 'telekin_connection_probe',
+                    'description': 'Return a synthetic result for testing chat tool compatibility.',
+                    'parameters': {
+                        'type': 'object', 'properties': {'value': {'type': 'string'}}, 'required': ['value'],
+                    },
+                },
+            }]
+        message = self._completion_message(post_json(client, url, payload, headers, timeout=8.0))
+        if check_tools:
+            calls = message.get('tool_calls')
+            if not isinstance(calls, list) or len(calls) != 1:
+                raise AIProviderError('tool_calls', 'The model did not return the synthetic tool call.')
+            call_id, name, args = self._tool_call(calls[0])
+            if name != 'telekin_connection_probe' or args != {'value': 'ping'}:
+                raise AIProviderError('tool_calls', 'The model returned unexpected synthetic tool arguments.')
+            messages.extend([
+                {'role': 'assistant', 'content': message.get('content'), 'tool_calls': calls},
+                {'role': 'tool', 'tool_call_id': call_id, 'content': 'TELEKIN_PONG'},
+            ])
+            message = self._completion_message(post_json(client, url, payload, headers, timeout=8.0))
+            content = message.get('content')
+            if message.get('tool_calls') or not isinstance(content, str) or 'TELEKIN_PONG' not in content:
+                raise AIProviderError('tool_calls', 'The model did not acknowledge the synthetic tool result.')
+        elif not isinstance(message.get('content'), str) or not message['content'].strip():
+            raise AIProviderError('protocol', 'The AI provider returned an empty chat message.')
+
     def chat(self, req: AIChatRequest, container: Any) -> dict[str, Any]:
         with self._lock:
-            cfg = dict(self._config)
+            cfg = self._config
+            tools_verified = bool(self._connection and self._connection.get('tool_calls_verified'))
 
-        provider = cfg.get('provider', 'gemini')
+        provider = cfg['provider']
         tool_log: list[dict[str, Any]] = []
         proposed_holder: dict[str, Any] = {'plan': None}
+        _, key = self._endpoint_and_key(cfg)
 
         if provider == 'local_demo':
             reply = self._run_local_demo(req.message, container, tool_log, proposed_holder)
-            return {'reply': reply, 'tool_calls': tool_log, 'proposed_plan': proposed_holder['plan']}
+        elif provider in ('gemini', 'openai_compatible', 'devmate'):
+            if provider in ('gemini', 'devmate') and not key:
+                raise AIProviderError('authentication', 'Save an API key or personal access token for this provider.')
+            with self._client(cfg) as client:
+                if provider == 'gemini':
+                    reply = self._run_gemini(req, cfg, key, client, container, tool_log, proposed_holder)
+                else:
+                    reply = self._run_openai_compatible(
+                        req, cfg, client, container, tool_log, proposed_holder,
+                        enable_tools=provider != 'devmate' or tools_verified,
+                    )
+        else:
+            raise AIProviderError('configuration', 'Unsupported AI provider.')
 
-        if provider == 'gemini':
-            api_key = str(cfg.get('api_key') or '').strip()
-            if not api_key:
-                raise RuntimeError(
-                    'Chưa có Gemini API Key. Hãy tạo key miễn phí tại https://aistudio.google.com/apikey '
-                    'và dán vào mục AI Provider Setup bên trái (hoặc chọn chế độ Offline Demo).'
-                )
-            reply = self._run_gemini(req, cfg, container, tool_log, proposed_holder)
-            return {'reply': reply, 'tool_calls': tool_log, 'proposed_plan': proposed_holder['plan']}
-
-        if provider == 'openai_compatible':
-            reply = self._run_openai_compatible(req, cfg, container, tool_log, proposed_holder)
-            return {'reply': reply, 'tool_calls': tool_log, 'proposed_plan': proposed_holder['plan']}
-
-        raise RuntimeError(f'Unsupported AI provider: {provider}')
+        return redact_secrets(
+            {'reply': reply, 'tool_calls': tool_log, 'proposed_plan': proposed_holder['plan']}, _secrets(cfg)
+        )
 
     # ------------------------------------------------------------------
     # Provider 1: Google Gemini REST API (Native Function Calling)
@@ -433,12 +619,13 @@ class AIAssistantService:
         self,
         req: AIChatRequest,
         cfg: dict[str, Any],
+        api_key: str,
+        client: httpx.Client,
         container: Any,
         tool_log: list[dict[str, Any]],
         proposed_holder: dict[str, Any],
     ) -> str:
         model = cfg.get('model') or 'gemini-3.5-flash-lite'
-        api_key = str(cfg.get('api_key') or '').strip()
         fallback_models = [model] + [
             m for m in ('gemini-3.5-flash-lite', 'gemini-3-flash-preview', 'gemini-3.8-flash') if m != model
         ]
@@ -466,9 +653,14 @@ class AIAssistantService:
             resp = None
             last_err: Exception | None = None
             for cand_model in [active_model] + [m for m in fallback_models if m != active_model]:
-                url = f'https://generativelanguage.googleapis.com/v1beta/models/{cand_model}:generateContent?key={api_key}'
+                model_path = quote(str(cand_model).removeprefix('models/'), safe='')
+                if _secret_in_url(model_path, _secrets(cfg)):
+                    raise AIProviderError('configuration', 'Remove credentials from the model name.')
+                url = f'https://generativelanguage.googleapis.com/v1beta/models/{model_path}:generateContent'
                 try:
-                    resp = self._post_json(url, payload, headers={'Content-Type': 'application/json'}, timeout=20.0)
+                    resp = redact_secrets(
+                        post_json(client, url, payload, {'x-goog-api-key': api_key}, timeout=20.0), _secrets(cfg)
+                    )
                     active_model = cand_model
                     break
                 except RuntimeError as exc:
@@ -497,8 +689,9 @@ class AIAssistantService:
                 targs = fc.get('args') or {}
                 try:
                     result = self._execute_tool(tname, targs, container, proposed_holder)
-                except Exception as exc:
-                    result = {'error': f'Tool {tname} failed: {exc}'}
+                except Exception:
+                    result = {'error': 'The tool could not complete its request.'}
+                result = redact_secrets(result, _secrets(cfg))
                 tool_log.append({'tool': tname, 'args': targs, 'result': result})
                 fn_response_parts.append(
                     {
@@ -519,13 +712,16 @@ class AIAssistantService:
         self,
         req: AIChatRequest,
         cfg: dict[str, Any],
+        client: httpx.Client,
         container: Any,
         tool_log: list[dict[str, Any]],
         proposed_holder: dict[str, Any],
+        *,
+        enable_tools: bool,
     ) -> str:
-        base_url = (cfg.get('base_url') or 'http://localhost:11434/v1').rstrip('/')
-        model = cfg.get('model') or 'qwen2.5:7b'
-        api_key = str(cfg.get('api_key') or '').strip()
+        base_url, api_key = self._endpoint_and_key(cfg)
+        model = cfg['model']
+        strict_tools = cfg['provider'] == 'devmate'
         url = f'{base_url}/chat/completions'
         headers = {'Content-Type': 'application/json'}
         if api_key:
@@ -552,33 +748,46 @@ class AIAssistantService:
             payload = {
                 'model': model,
                 'messages': messages,
-                'tools': tools_payload,
-                'temperature': 0.2,
+                'stream': False,
             }
-            resp = self._post_json(url, payload, headers=headers)
+            if not strict_tools:
+                payload['temperature'] = 0.2
+            if enable_tools:
+                payload['tools'] = tools_payload
+            resp = redact_secrets(post_json(client, url, payload, headers), _secrets(cfg))
             choices = resp.get('choices') or []
-            if not choices:
+            if not choices and not strict_tools:
                 return 'Model không trả về phản hồi.'
-            msg_obj = choices[0].get('message') or {}
-            messages.append(msg_obj)
+            msg_obj = self._completion_message(resp) if strict_tools else choices[0].get('message') or {}
             tcalls = msg_obj.get('tool_calls') or []
-            if not tcalls:
+            if not enable_tools or not tcalls:
                 return str(msg_obj.get('content') or 'Đã hoàn tất xử lý.').strip()
 
-            for tc in tcalls:
-                fn = tc.get('function') or {}
-                tname = fn.get('name', '')
-                raw_args = fn.get('arguments') or '{}'
-                try:
-                    targs = json.loads(raw_args) if isinstance(raw_args, str) else dict(raw_args)
-                except Exception:
-                    targs = {}
-                result = self._execute_tool(tname, targs, container, proposed_holder)
+            if strict_tools:
+                if not isinstance(tcalls, list):
+                    raise AIProviderError('tool_calls', 'The model returned invalid tool calls.')
+                parsed_calls = [self._tool_call(call) for call in tcalls]
+                messages.append({'role': 'assistant', 'content': msg_obj.get('content'), 'tool_calls': tcalls})
+            else:
+                messages.append(msg_obj)
+                parsed_calls = []
+                for call in tcalls:
+                    fn = call.get('function') or {}
+                    name = fn.get('name', '')
+                    raw = fn.get('arguments') or '{}'
+                    try:
+                        args = json.loads(raw) if isinstance(raw, str) else dict(raw)
+                    except (ValueError, TypeError):
+                        args = {}
+                    parsed_calls.append((call.get('id', name), name, args))
+
+            for call_id, tname, targs in parsed_calls:
+                result = redact_secrets(self._execute_tool(tname, targs, container, proposed_holder), _secrets(cfg))
                 tool_log.append({'tool': tname, 'args': targs, 'result': result})
                 messages.append(
                     {
                         'role': 'tool',
-                        'tool_call_id': tc.get('id', tname),
+                        'tool_call_id': call_id,
                         'content': json.dumps(result, ensure_ascii=False),
                     }
                 )
@@ -653,16 +862,3 @@ class AIAssistantService:
             f'Mode: `{st["robot_mode"]}`, State: `{st["robot_state"]}`.\n'
             f'Góc khớp hiện tại: `[{j_txt}]`.'
         )
-
-    @staticmethod
-    def _post_json(url: str, payload: dict[str, Any], headers: dict[str, str], timeout: float = 30.0) -> dict[str, Any]:
-        data = json.dumps(payload).encode('utf-8')
-        req = urllib.request.Request(url, data=data, headers=headers, method='POST')
-        try:
-            with urllib.request.urlopen(req, timeout=timeout) as resp:
-                return json.loads(resp.read().decode('utf-8'))
-        except urllib.error.HTTPError as exc:
-            body = exc.read().decode('utf-8', errors='replace')[:400]
-            raise RuntimeError(f'AI provider HTTP {exc.code}: {body}') from exc
-        except (urllib.error.URLError, TimeoutError, OSError) as exc:
-            raise RuntimeError(f'Không thể kết nối AI provider ({url}): {exc}') from exc

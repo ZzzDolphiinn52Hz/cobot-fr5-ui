@@ -210,7 +210,11 @@ def create_app(
         req_id = getattr(request.state, 'request_id', uuid.uuid4().hex)
         payload = ErrorResponse(
             request_id=req_id,
-            error=ErrorDetail(code='validation_error', message='Invalid request parameters.', detail=exc.errors()),
+            error=ErrorDetail(
+                code='validation_error',
+                message='Invalid request parameters.',
+                detail=None if request.url.path.startswith('/api/v1/ai/') else exc.errors(),
+            ),
         )
         return JSONResponse(status_code=422, content=payload.model_dump(), headers={'X-Request-ID': req_id})
 

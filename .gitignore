@@ -7,3 +7,18 @@ web_frontend/dist/
 *.tsbuildinfo
 .vscode/
 .claude/
+
+# Local machine settings and credentials
+ai_settings.local.yaml*
+*.local.yaml
+*.local.yml
+*.local.json
+.env
+.env.*
+!.env.example
+*.local.env
+*.secret.yaml
+*.secrets.yaml
+*.secret.json
+*.secrets.json
+*-secrets.json

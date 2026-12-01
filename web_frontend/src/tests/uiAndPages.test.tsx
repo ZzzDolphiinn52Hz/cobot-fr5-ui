@@ -176,6 +176,9 @@ describe('Industrial HMI Components & Safety-Locked Pages', () => {
         base_url: '',
         has_api_key: false,
         masked_api_key: '',
+        proxy_url: '',
+        use_os_trust: true,
+        connection: null,
         ready: false,
         tools: ['get_robot_status', 'propose_action_sequence'],
       },
@@ -215,6 +218,71 @@ describe('Industrial HMI Components & Safety-Locked Pages', () => {
     mcpPlans.mockRestore();
     execute.mockRestore();
     animationFrame.mockRestore();
+  });
+
+  it('saves Devmate settings before testing and shows verification for the saved configuration', async () => {
+    const devmateConfig = {
+      provider: 'devmate' as const,
+      model: 'claude-haiku-5-5',
+      base_url: 'https://devmate.bosch.com/api/v3',
+      proxy_url: 'http://proxy.example.invalid:8080',
+      use_os_trust: true,
+      ready: true,
+      has_api_key: true,
+      masked_api_key: '********',
+      connection: null,
+      tools: [],
+    };
+    const spies = [
+      vi.spyOn(robotApi, 'getAiConfig').mockResolvedValue({
+        request_id: 'config', config: { ...devmateConfig, proxy_url: '', has_api_key: false, ready: false },
+      }),
+      vi.spyOn(robotApi, 'listMcpPlans').mockResolvedValue({ plans: [] }),
+    ];
+    const save = vi.spyOn(robotApi, 'updateAiConfig').mockResolvedValue({
+      request_id: 'save', config: devmateConfig,
+    });
+    const check = vi.spyOn(robotApi, 'testAiConnection').mockResolvedValue({
+      request_id: 'test',
+      config: {
+        ...devmateConfig,
+        connection: {
+          verified: true, category: 'verified', message: 'Chat completion verified.', tool_calls_verified: false,
+          tool_message: 'The model did not return the synthetic tool call.',
+        },
+      },
+    });
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    try {
+      render(
+        <QueryClientProvider client={qc}>
+          <AIMCP />
+        </QueryClientProvider>,
+      );
+
+      const testConnection = await screen.findByRole('button', { name: 'Test Connection' });
+      expect(testConnection).toBeDisabled();
+      expect(screen.getByRole('checkbox', { name: 'Use OS certificate trust' })).toBeChecked();
+      fireEvent.change(screen.getByLabelText('Corporate proxy URL'), { target: { value: devmateConfig.proxy_url } });
+      fireEvent.change(screen.getByLabelText('Personal Access Token'), { target: { value: 'synthetic-ui-pat' } });
+      fireEvent.click(screen.getByRole('button', { name: 'Save Config' }));
+      await waitFor(() => expect(testConnection).toBeEnabled());
+      expect(save).toHaveBeenCalledWith({
+        provider: 'devmate', model: devmateConfig.model, base_url: devmateConfig.base_url,
+        proxy_url: devmateConfig.proxy_url, use_os_trust: true, api_key: 'synthetic-ui-pat',
+      });
+
+      fireEvent.click(testConnection);
+      expect(await screen.findByText('Devmate verified')).toBeInTheDocument();
+      expect(screen.getByText('The model did not return the synthetic tool call.')).toBeInTheDocument();
+      expect(screen.getByLabelText(/Personal Access Token/)).toHaveValue('');
+
+      fireEvent.change(screen.getByLabelText('Model'), { target: { value: 'different-model' } });
+      expect(testConnection).toBeDisabled();
+      expect(screen.getByText('Devmate unverified')).toBeInTheDocument();
+    } finally {
+      [...spies, save, check].forEach((spy) => spy.mockRestore());
+    }
   });
 
   it('guards TeachPoints Move to Position by driver provenance and Read-Only lock', async () => {
