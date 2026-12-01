@@ -13,8 +13,8 @@ import { ApiError } from '../services/apiClient';
 import { robotApi } from '../services/robotApi';
 import { useConnectionStore } from '../stores/connectionStore';
 import { useRobotStore } from '../stores/robotStore';
+import { useUiStore } from '../stores/uiStore';
 import type { MotionStatusResponse, PositionItem } from '../types/robot';
-import { RobotScene } from '../digital_twin/RobotScene';
 import { Pill } from '../components/ui/Card';
 
 const MOVE_LOCK_TIP =
@@ -233,6 +233,13 @@ export const TeachPoints: React.FC = () => {
     }
   };
 
+  const setGhostJointsDeg = useUiStore((s) => s.setGhostJointsDeg);
+  const selectedJoints = selected?.joints_deg ?? null;
+  useEffect(() => {
+    setGhostJointsDeg(selectedJoints);
+  }, [selectedJoints, setGhostJointsDeg]);
+  useEffect(() => () => setGhostJointsDeg(null), [setGhostJointsDeg]);
+
   return (
     <div className="space-y-4">
       {feedback && (
@@ -248,12 +255,9 @@ export const TeachPoints: React.FC = () => {
         </div>
       )}
 
-      {/* Main 2-Column Layout matching Mockup 3 */}
-      <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
-        {/* Left: Digital Twin + Saved Teach Points Table */}
-        <div className="min-w-0 space-y-4 lg:col-span-7">
-          <RobotScene ghostJointsDeg={selected?.joints_deg ?? null} minHeightClass="h-[340px]" />
-
+      {/* Right Workspace: Saved Teach Points + Position Inspector */}
+      <div className="space-y-4">
+        <div className="min-w-0 space-y-4">
           <section className="rounded-xl border border-[#E2E8F0] bg-white p-4 shadow-xs">
             <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
               <h2 className="text-sm font-bold text-[#0F172A]">Saved Teach Points ({positions.length})</h2>
@@ -366,8 +370,8 @@ export const TeachPoints: React.FC = () => {
           </section>
         </div>
 
-        {/* Right: Position Inspector (matches Mockup 3) */}
-        <div className="min-w-0 lg:col-span-5">
+        {/* Position Inspector */}
+        <div className="min-w-0">
           <section className="rounded-xl border border-[#E2E8F0] bg-white p-5 shadow-xs">
             <div className="mb-4 flex items-center justify-between gap-2">
               <h2 className="text-sm font-bold text-[#0F172A]">Position Inspector</h2>

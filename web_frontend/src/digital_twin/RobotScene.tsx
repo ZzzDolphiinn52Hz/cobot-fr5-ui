@@ -114,7 +114,7 @@ export function RobotScene({
   const poseVisible = backendReachable && connected && !stale && meshesLoaded && !loadError;
 
   return (
-    <div className="flex flex-col rounded-xl border border-[#E2E8F0] bg-white p-4 shadow-xs">
+    <div className="flex h-full flex-col rounded-xl border border-[#E2E8F0] bg-white p-4 shadow-xs">
       {/* Clean 4-button Digital Twin Header matching reference mockups */}
       <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2.5">
@@ -213,7 +213,7 @@ export function RobotScene({
       </div>
 
       {/* Rounded 3D Canvas */}
-      <div className={`relative w-full overflow-hidden rounded-xl bg-[#EEF2F6] ${minHeightClass}`}>
+      <div className={`relative w-full flex-1 overflow-hidden rounded-xl bg-[#EEF2F6] ${minHeightClass}`}>
         <div className="absolute inset-0">
           <SceneErrorBoundary>
             <Canvas

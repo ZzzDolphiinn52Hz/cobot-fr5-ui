@@ -15,10 +15,10 @@ import {
   User,
   Wrench,
 } from 'lucide-react';
-import { RobotScene } from '../digital_twin/RobotScene';
 import { robotApi } from '../services/robotApi';
 import { stopFeedback } from '../services/stopFeedback';
 import { useRobotStore } from '../stores/robotStore';
+import { useUiStore } from '../stores/uiStore';
 import type { AIProposedPlan, AIProviderType, AIToolCallLog, ActionStep } from '../types/robot';
 
 interface ChatBubble {
@@ -383,13 +383,17 @@ export const AIMCP: React.FC = () => {
   const configBusy = saveConfigMutation.isPending || testConnectionMutation.isPending;
   const providerReady = isDevmate ? connection?.verified : !configDirty && aiCfg?.ready;
 
-  return (
-    <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
-      {/* LEFT COLUMN: 3D Digital Twin Preview + AI Provider Setup */}
-      <div className="space-y-4 lg:col-span-5">
-        <div className="space-y-2.5">
-          <RobotScene ghostJointsDeg={simGhostJoints} minHeightClass="h-[360px]" />
+  const setGhostJointsDeg = useUiStore((s) => s.setGhostJointsDeg);
+  useEffect(() => {
+    setGhostJointsDeg(simGhostJoints);
+  }, [simGhostJoints, setGhostJointsDeg]);
+  useEffect(() => () => setGhostJointsDeg(null), [setGhostJointsDeg]);
 
+  return (
+    <div className="space-y-4">
+      {/* Simulation Banner + AI Provider Setup */}
+      <div className="space-y-4">
+        <div className="space-y-2.5">
           {(simRunning || simStatusText) && (
             <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-teal-200 bg-teal-50 px-3.5 py-2 text-xs">
               <div className="flex items-center gap-2 font-semibold text-[#0D9488]">
@@ -625,8 +629,8 @@ export const AIMCP: React.FC = () => {
         </section>
       </div>
 
-      {/* RIGHT COLUMN: AI Copilot Chat + Proposed Action Plan Cards */}
-      <div className="flex h-[680px] flex-col rounded-xl border border-[#E2E8F0] bg-white shadow-xs lg:col-span-7">
+      {/* AI Copilot Chat + Proposed Action Plan Cards */}
+      <div className="flex h-[580px] flex-col rounded-xl border border-[#E2E8F0] bg-white shadow-xs">
         {/* Chat Header */}
         <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#E2E8F0] px-5 py-3.5">
           <div className="flex items-center gap-2.5">

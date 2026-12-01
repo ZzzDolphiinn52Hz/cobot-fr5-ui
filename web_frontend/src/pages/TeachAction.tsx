@@ -15,10 +15,10 @@ import {
   Square,
   Trash2,
 } from 'lucide-react';
-import { RobotScene } from '../digital_twin/RobotScene';
 import { robotApi } from '../services/robotApi';
 import { stopFeedback } from '../services/stopFeedback';
 import { useRobotStore } from '../stores/robotStore';
+import { useUiStore } from '../stores/uiStore';
 import type { ActionStep, TeachActionItem } from '../types/robot';
 
 const makeStepId = () => `step_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`;
@@ -395,13 +395,17 @@ export const TeachAction: React.FC = () => {
 
   const isHardwareRunning = Boolean(runner?.running);
 
-  return (
-    <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
-      {/* LEFT COLUMN: 3D Digital Twin + Simulation Banner + Saved Teach Actions */}
-      <div className="space-y-5 lg:col-span-6">
-        <div className="space-y-3">
-          <RobotScene ghostJointsDeg={activeGhostJoints} minHeightClass="h-[430px]" />
+  const setGhostJointsDeg = useUiStore((s) => s.setGhostJointsDeg);
+  useEffect(() => {
+    setGhostJointsDeg(activeGhostJoints);
+  }, [activeGhostJoints, setGhostJointsDeg]);
+  useEffect(() => () => setGhostJointsDeg(null), [setGhostJointsDeg]);
 
+  return (
+    <div className="space-y-4">
+      {/* Simulation Banner + Saved Teach Actions */}
+      <div className="space-y-4">
+        <div className="space-y-3">
           {/* 3D Simulation live status strip */}
           {(simRunning || simStatusText) && (
             <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-teal-200 bg-teal-50 px-4 py-2.5 text-xs">
@@ -519,8 +523,8 @@ export const TeachAction: React.FC = () => {
         </div>
       </div>
 
-      {/* RIGHT COLUMN: Record Controls + Action Timeline + Simulation & Run */}
-      <div className="space-y-5 lg:col-span-6">
+      {/* Record Controls + Action Timeline + Simulation & Run */}
+      <div className="space-y-4">
         {/* Card 1: No-Code Teach / Record Bar */}
         <div className="rounded-xl border border-[#E2E8F0] bg-white p-5 shadow-xs">
           <div className="mb-3 flex items-center justify-between">

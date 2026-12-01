@@ -56,6 +56,7 @@ interface UiState extends UiPreferences {
   cameraCommand: { preset?: CameraPreset; action: 'preset' | 'fit' | 'reset' | 'zoomIn' | 'zoomOut'; nonce: number } | null;
   trailClearNonce: number;
   fullscreenViewport: boolean;
+  ghostJointsDeg: number[] | null;
   renderFps: number;
   trailCount: number;
   setSidebarCollapsed: (collapsed: boolean) => void;
@@ -64,6 +65,7 @@ interface UiState extends UiPreferences {
   triggerCamera: (action: 'preset' | 'fit' | 'reset' | 'zoomIn' | 'zoomOut', preset?: CameraPreset) => void;
   clearTrail: () => void;
   setFullscreenViewport: (full: boolean) => void;
+  setGhostJointsDeg: (joints: number[] | null) => void;
   setRenderMetrics: (renderFps: number, trailCount: number) => void;
   resetPreferences: () => void;
 }
@@ -75,6 +77,7 @@ export const useUiStore = create<UiState>((set, get) => ({
   cameraCommand: null,
   trailClearNonce: 0,
   fullscreenViewport: false,
+  ghostJointsDeg: null,
   renderFps: 0,
   trailCount: 0,
 
@@ -139,6 +142,7 @@ export const useUiStore = create<UiState>((set, get) => ({
 
   clearTrail: () => set((s) => ({ trailClearNonce: s.trailClearNonce + 1 })),
   setFullscreenViewport: (fullscreenViewport) => set({ fullscreenViewport }),
+  setGhostJointsDeg: (ghostJointsDeg) => set({ ghostJointsDeg }),
   setRenderMetrics: (renderFps, trailCount) => set({ renderFps, trailCount }),
   resetPreferences: () => {
     savePrefs(DEFAULT_PREFS);

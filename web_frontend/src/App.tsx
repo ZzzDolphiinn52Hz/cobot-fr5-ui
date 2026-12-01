@@ -32,9 +32,10 @@ const AppRoutes: React.FC = () => {
   const telemetry = useTelemetryConnection();
   const location = useLocation();
   const pageTitle = ROUTE_TITLES[location.pathname] ?? 'TeleKin';
+  const showDigitalTwin = location.pathname !== '/settings';
 
   return (
-    <AppShell pageTitle={pageTitle} telemetry={telemetry}>
+    <AppShell pageTitle={pageTitle} telemetry={telemetry} showDigitalTwin={showDigitalTwin}>
       <Routes>
         <Route path="/" element={<Dashboard telemetry={telemetry} />} />
         <Route path="/motion" element={<MotionControl />} />

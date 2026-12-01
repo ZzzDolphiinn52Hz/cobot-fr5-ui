@@ -19,8 +19,8 @@ import { ApiError } from '../services/apiClient';
 import { robotApi } from '../services/robotApi';
 import { useConnectionStore } from '../stores/connectionStore';
 import { useRobotStore } from '../stores/robotStore';
+import { useUiStore } from '../stores/uiStore';
 import type { MotionCommandRecord, MotionStatusResponse, StationaryVerificationReport } from '../types/robot';
-import { RobotScene } from '../digital_twin/RobotScene';
 import { ForceSensorPanel } from '../components/telemetry/ForceSensorPanel';
 import { TcpPosePanel } from '../components/telemetry/TcpPosePanel';
 import { Pill } from '../components/ui/Card';
@@ -493,6 +493,12 @@ export const MotionControl: React.FC = () => {
   const jogSteps = [0.5, 1.0, 2.0, 5.0, 10.0, 15.0, 30.0].filter((s) => s <= maxJogStepDeg);
   const speedPresets = [5, 10, 20, 30, 50, 75, 100].filter((v) => v <= maxSpeedPct);
 
+  const setGhostJointsDeg = useUiStore((s) => s.setGhostJointsDeg);
+  useEffect(() => {
+    setGhostJointsDeg(previewJointsDeg);
+  }, [previewJointsDeg, setGhostJointsDeg]);
+  useEffect(() => () => setGhostJointsDeg(null), [setGhostJointsDeg]);
+
   return (
     <div className="space-y-4">
       {/* 1. Clean Robot Status Bar (matches Mockup 2) */}
@@ -566,54 +572,48 @@ export const MotionControl: React.FC = () => {
         </div>
       )}
 
-      {/* 2. Main 2-Column Split: Digital Twin (left) | Sliders, Jog, MoveL & Gripper (right) */}
-      <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
-        {/* Left: Digital Twin + Approval Strip */}
-        <div className="min-w-0 space-y-4 lg:col-span-6">
-          <RobotScene ghostJointsDeg={previewJointsDeg} minHeightClass="h-[460px]" />
-
-          {displayCmd && displayCmd.lifecycle_state === 'pending' && (
-            <section className="rounded-xl border border-amber-300 bg-white p-4 shadow-xs">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <div>
-                  <div className="text-sm font-bold text-[#0F172A]">{describeCommand(displayCmd)}</div>
-                  <div className="font-mono text-[11px] text-[#64748B]">
-                    speed {displayCmd.requested_speed_pct}% · id {displayCmd.command_id.slice(0, 8)}
-                  </div>
-                </div>
-                <Pill tone={stateTone(displayCmd.lifecycle_state)}>{displayCmd.lifecycle_state}</Pill>
+      {/* 2. Pending Approval Banner (when a supervised command awaits approval) */}
+      {displayCmd && displayCmd.lifecycle_state === 'pending' && (
+        <section className="rounded-xl border border-amber-300 bg-white p-4 shadow-xs">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <div className="text-sm font-bold text-[#0F172A]">{describeCommand(displayCmd)}</div>
+              <div className="font-mono text-[11px] text-[#64748B]">
+                speed {displayCmd.requested_speed_pct}% · id {displayCmd.command_id.slice(0, 8)}
               </div>
+            </div>
+            <Pill tone={stateTone(displayCmd.lifecycle_state)}>{displayCmd.lifecycle_state}</Pill>
+          </div>
 
-              <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs">
-                <span className="font-medium text-[#92400E]">
-                  Confirm 3D ghost target · expires in <strong className="font-mono">{displayCmd.expires_in_sec.toFixed(0)}s</strong>
-                </span>
-                <div className="flex gap-1.5">
-                  <button
-                    type="button"
-                    disabled={approveLocked || busy}
-                    onClick={() => handleApprove(displayCmd.command_id)}
-                    className="inline-flex h-8 items-center gap-1 rounded-lg bg-[#16A34A] px-3 text-xs font-semibold text-white hover:bg-[#15803D] disabled:bg-[#CBD5E1]"
-                  >
-                    <CheckCircle2 className="h-3.5 w-3.5" />
-                    {isMock ? 'Approve (Mock)' : 'Approve & Execute'}
-                  </button>
-                  <button type="button" disabled={busy} onClick={() => handleReject(displayCmd.command_id)} className={ghostBtn}>
-                    <XCircle className="h-3.5 w-3.5 text-[#DC2626]" />
-                    Reject
-                  </button>
-                  <button type="button" disabled={busy} onClick={() => handleCancel(displayCmd.command_id)} className={ghostBtn}>
-                    Cancel
-                  </button>
-                </div>
-              </div>
-            </section>
-          )}
-        </div>
+          <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs">
+            <span className="font-medium text-[#92400E]">
+              Confirm 3D ghost target · expires in <strong className="font-mono">{displayCmd.expires_in_sec.toFixed(0)}s</strong>
+            </span>
+            <div className="flex gap-1.5">
+              <button
+                type="button"
+                disabled={approveLocked || busy}
+                onClick={() => handleApprove(displayCmd.command_id)}
+                className="inline-flex h-8 items-center gap-1 rounded-lg bg-[#16A34A] px-3 text-xs font-semibold text-white hover:bg-[#15803D] disabled:bg-[#CBD5E1]"
+              >
+                <CheckCircle2 className="h-3.5 w-3.5" />
+                {isMock ? 'Approve (Mock)' : 'Approve & Execute'}
+              </button>
+              <button type="button" disabled={busy} onClick={() => handleReject(displayCmd.command_id)} className={ghostBtn}>
+                <XCircle className="h-3.5 w-3.5 text-[#DC2626]" />
+                Reject
+              </button>
+              <button type="button" disabled={busy} onClick={() => handleCancel(displayCmd.command_id)} className={ghostBtn}>
+                Cancel
+              </button>
+            </div>
+          </div>
+        </section>
+      )}
 
-        {/* Right: Clean Unified Control Panel (matches Mockup 2) */}
-        <div className="min-w-0 space-y-4 lg:col-span-6">
-          <section className="rounded-xl border border-[#E2E8F0] bg-white p-4 shadow-xs">
+      {/* 3. Unified Motion & Gripper Control Panel */}
+      <div className="min-w-0 space-y-4">
+        <section className="rounded-xl border border-[#E2E8F0] bg-white p-4 shadow-xs">
             {/* Top Tabs + Speed Selector */}
             <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
               <div role="tablist" aria-label="Control mode" className="inline-flex rounded-lg bg-[#F1F5F9] p-1">
@@ -1049,7 +1049,6 @@ export const MotionControl: React.FC = () => {
               </div>
             </div>
           </section>
-        </div>
       </div>
 
       {/* 3. Compact Bottom Controls & Details Bar */}

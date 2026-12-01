@@ -14,10 +14,12 @@ import { TeachPoints } from '../pages/TeachPoints';
 import { Gripper } from '../pages/Gripper';
 import { AIMCP } from '../pages/AIMCP';
 import { Header } from '../components/layout/Header';
+import { AppShell } from '../components/layout/AppShell';
 import { JointTelemetry } from '../components/telemetry/JointTelemetry';
 import { robotApi } from '../services/robotApi';
 import { useRobotStore } from '../stores/robotStore';
 import { useConnectionStore } from '../stores/connectionStore';
+import { useUiStore } from '../stores/uiStore';
 
 describe('Industrial HMI Components & Safety-Locked Pages', () => {
   beforeEach(() => {
@@ -147,8 +149,7 @@ describe('Industrial HMI Components & Safety-Locked Pages', () => {
     const j1Slider = screen.getByRole('slider', { name: /Slider J1/i });
     fireEvent.change(j1Slider, { target: { value: '25' } });
     expect(screen.getByRole('spinbutton', { name: /Target J1/i })).toHaveValue(25);
-    const scene = screen.getByTestId('mock-robot-scene');
-    expect(JSON.parse(scene.getAttribute('data-ghost') || 'null')?.[0]).toBe(25);
+    expect(useUiStore.getState().ghostJointsDeg?.[0]).toBe(25);
 
     fireEvent.click(screen.getByRole('tab', { name: /Jog joint/i }));
     expect(screen.getByRole('button', { name: /Jog J1 plus/i })).toBeEnabled();
@@ -341,8 +342,7 @@ describe('Industrial HMI Components & Safety-Locked Pages', () => {
     const { rerender } = render(<TeachPoints />);
     await waitFor(() => expect(screen.getAllByText('mock_home').length).toBeGreaterThanOrEqual(1));
     expect(screen.getByRole('button', { name: /Move to Position/i })).toBeEnabled();
-    const scene = screen.getByTestId('mock-robot-scene');
-    expect(JSON.parse(scene.getAttribute('data-ghost') || 'null')).toEqual([-131, -90, -116, -56, 92, -43]);
+    expect(useUiStore.getState().ghostJointsDeg).toEqual([-131, -90, -116, -56, 92, -43]);
 
     act(() => {
       useRobotStore.setState({
@@ -358,5 +358,47 @@ describe('Industrial HMI Components & Safety-Locked Pages', () => {
 
     listSpy.mockRestore();
     motionSpy.mockRestore();
+  });
+
+  it('keeps a single persistent 3D RobotScene mounted across pages and hides it on Settings', () => {
+    const telemetry = {
+      connectRobot: vi.fn().mockResolvedValue(undefined),
+      disconnectRobot: vi.fn().mockResolvedValue(undefined),
+      refreshStatus: vi.fn().mockResolvedValue(undefined),
+      actionBusy: false,
+      actionError: null,
+      performance: null,
+    };
+
+    const { rerender } = render(
+      <MemoryRouter>
+        <AppShell pageTitle="Dashboard" telemetry={telemetry} showDigitalTwin>
+          <div>Dashboard Right Pane</div>
+        </AppShell>
+      </MemoryRouter>,
+    );
+
+    const firstSceneNode = screen.getByTestId('mock-robot-scene');
+    expect(screen.getAllByTestId('mock-robot-scene')).toHaveLength(1);
+    expect(firstSceneNode.parentElement).not.toHaveClass('hidden');
+
+    rerender(
+      <MemoryRouter>
+        <AppShell pageTitle="Motion Control" telemetry={telemetry} showDigitalTwin>
+          <div>Motion Right Pane</div>
+        </AppShell>
+      </MemoryRouter>,
+    );
+    expect(screen.getByTestId('mock-robot-scene')).toBe(firstSceneNode);
+
+    rerender(
+      <MemoryRouter>
+        <AppShell pageTitle="Settings" telemetry={telemetry} showDigitalTwin={false}>
+          <div>Settings Full Pane</div>
+        </AppShell>
+      </MemoryRouter>,
+    );
+    expect(screen.getByTestId('mock-robot-scene')).toBe(firstSceneNode);
+    expect(firstSceneNode.parentElement).toHaveClass('hidden');
   });
 });
