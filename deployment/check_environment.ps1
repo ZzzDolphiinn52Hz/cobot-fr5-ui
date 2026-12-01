@@ -196,14 +196,14 @@ if (-not (Test-Path $SdkRobotPy)) {
 } elseif (-not $VenvReady) {
     Write-Check 'FAIL' 'FAIRINO SDK import' 'Skipped because .venv is unavailable'
 } else {
-    $sdkScript = @"
+$sdkScript = @'
 import sys, pathlib
 sys.path.insert(0, str(pathlib.Path(sys.argv[1]) / 'third_party' / 'windows'))
 import mbedtls
 from fairino import Robot
 assert hasattr(Robot, 'RPC'), 'Robot.RPC missing'
-print(f'mbedtls {getattr(mbedtls, \"__version__\", \"ok\")}, fairino.Robot imported offline')
-"@
+print('mbedtls {}, fairino.Robot imported offline'.format(getattr(mbedtls, '__version__', 'ok')))
+'@
     $sdkOut = & $VenvPython -c $sdkScript $RepoRoot 2>&1
     if ($LASTEXITCODE -eq 0) {
         Write-Check 'PASS' 'FAIRINO SDK import' (($sdkOut | Select-Object -Last 1).ToString().Trim())
