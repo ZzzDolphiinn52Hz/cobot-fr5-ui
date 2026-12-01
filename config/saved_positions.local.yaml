@@ -1,0 +1,106 @@
+schema_version: 1
+positions:
+- name: p2
+  driver: fairino
+  controller_identity: 192.168.58.2
+  joints_deg:
+  - -157.2263207766089
+  - -100.764643603032
+  - -107.4029964031559
+  - -43.5617699953589
+  - 92.7189530476485
+  - -40.30372544090346
+  tcp_mm_deg:
+  - -550.7637329101562
+  - -126.080238342285
+  - 320.0592956542968
+  - -164.2100830078125
+  - -9.69657802581787
+  - 152.1671600341797
+  units:
+    joints: degrees
+    tcp_position: millimetres
+    tcp_orientation: degrees
+  captured_at_utc: '2026-11-30T06:07:29.685477+00:00'
+  host_telemetry_received_at_utc: '2026-11-30T06:07:29.683385+00:00'
+  tool_id: 0
+  workobject_id: 0
+  validation_state: unverified
+- name: p3
+  driver: fairino
+  controller_identity: 192.168.58.2
+  joints_deg:
+  - -103.7474860767326
+  - -81.75960125309406
+  - -107.2106812732054
+  - -69.9422281095297
+  - 95.16379176980197
+  - -40.3019850324876
+  tcp_mm_deg:
+  - -196.774673461914
+  - -414.332275390625
+  - 432.9793701171875
+  - -168.2221221923828
+  - -3.268975019454956
+  - -153.28125
+  units:
+    joints: degrees
+    tcp_position: millimetres
+    tcp_orientation: degrees
+  captured_at_utc: '2026-11-30T06:15:13.934348+00:00'
+  host_telemetry_received_at_utc: '2026-11-30T06:15:13.928487+00:00'
+  tool_id: 0
+  workobject_id: 0
+  validation_state: unverified
+- name: p4
+  driver: fairino
+  controller_identity: 192.168.58.2
+  joints_deg:
+  - -133.0128886912129
+  - -80.57329536664604
+  - -78.61751140934406
+  - -45.40029393564356
+  - 92.49400525990097
+  - -40.30372544090346
+  tcp_mm_deg:
+  - -367.0994873046875
+  - -250.7967224121093
+  - 763.4199829101562
+  - -120.522232055664
+  - -35.05494308471679
+  - 158.4369201660156
+  units:
+    joints: degrees
+    tcp_position: millimetres
+    tcp_orientation: degrees
+  captured_at_utc: '2026-11-30T06:41:22.081366+00:00'
+  host_telemetry_received_at_utc: '2026-11-30T06:41:22.065607+00:00'
+  tool_id: 0
+  workobject_id: 0
+  validation_state: unverified
+- name: p5
+  driver: fairino
+  controller_identity: 192.168.58.2
+  joints_deg:
+  - -131.8396358678836
+  - -100.8834264774133
+  - -107.411045792079
+  - -44.51138033725247
+  - 92.76007019647275
+  - -40.30372544090346
+  tcp_mm_deg:
+  - -442.9654541015625
+  - -349.5139770507812
+  - 316.7276306152343
+  - -165.0267944335937
+  - -8.982147216796875
+  - 177.698501586914
+  units:
+    joints: degrees
+    tcp_position: millimetres
+    tcp_orientation: degrees
+  captured_at_utc: '2026-11-30T08:10:29.033999+00:00'
+  host_telemetry_received_at_utc: '2026-11-30T08:10:29.024496+00:00'
+  tool_id: 0
+  workobject_id: 0
+  validation_state: unverified

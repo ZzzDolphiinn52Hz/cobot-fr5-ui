@@ -22,7 +22,7 @@ export const ForceSensorPanel: React.FC = () => {
     <div className="space-y-2.5 text-xs">
       <div className="flex items-center justify-between rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] px-3 py-2">
         <span className="font-semibold text-[#475569]">Resultant |F| / |T|</span>
-        <span className="font-mono font-bold tabular-nums text-[#087FC1]">
+        <span className="font-mono font-bold tabular-nums text-[#0D9488]">
           {forceMag !== null && torqueMag !== null
             ? `${forceMag.toFixed(2)} N · ${torqueMag.toFixed(2)} Nm`
             : '-- N · -- Nm'}
@@ -35,7 +35,7 @@ export const ForceSensorPanel: React.FC = () => {
             <div className="text-[10px] font-semibold text-[#64748B]">
               {axis.label} ({axis.unit})
             </div>
-            <div className="mt-0.5 font-mono text-xs font-bold tabular-nums text-[#172B43]">
+            <div className="mt-0.5 font-mono text-xs font-bold tabular-nums text-[#0F172A]">
               {ft ? ft[idx].toFixed(2) : '--'}
             </div>
           </div>

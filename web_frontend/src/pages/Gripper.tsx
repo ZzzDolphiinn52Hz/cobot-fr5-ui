@@ -22,15 +22,15 @@ export const Gripper: React.FC = () => {
       <section className="rounded-xl border border-[#E2E8F0] bg-white p-5 shadow-xs">
         <div className="mb-4 flex items-center justify-between">
           <div className="flex items-center gap-2.5">
-            <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-[#F1F5F9] text-[#087FC1]">
+            <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-[#F1F5F9] text-[#0D9488]">
               <Hand className="h-5 w-5" />
             </div>
             <div>
-              <h3 className="text-sm font-bold text-[#172B43]">End-Effector Telemetry Status</h3>
+              <h3 className="text-sm font-bold text-[#0F172A]">End-Effector Telemetry Status</h3>
               <p className="text-xs text-[#64748B]">Reported from RobotService snapshot</p>
             </div>
           </div>
-          <span className="rounded-md border border-[#E2E8F0] bg-[#F8FAFC] px-2.5 py-1 font-mono text-xs font-semibold text-[#172B43]">
+          <span className="rounded-md border border-[#E2E8F0] bg-[#F8FAFC] px-2.5 py-1 font-mono text-xs font-semibold text-[#0F172A]">
             gripper: {status.gripper}
           </span>
         </div>

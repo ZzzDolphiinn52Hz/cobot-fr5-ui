@@ -23,7 +23,7 @@ export const TcpPosePanel: React.FC = () => {
       </div>
 
       <div>
-        <div className="mb-1.5 flex items-center justify-between text-xs font-semibold text-[#172B43]">
+        <div className="mb-1.5 flex items-center justify-between text-xs font-semibold text-[#0F172A]">
           <span>SDK TCP Pose</span>
           <span className="font-mono text-[11px] font-normal text-[#64748B]">
             Tool {status.tool_id ?? 'n/a'} • Wobj {status.workobject_id ?? 'n/a'}
@@ -35,7 +35,7 @@ export const TcpPosePanel: React.FC = () => {
               <div className="text-[10px] font-medium text-[#64748B]">
                 {label} ({idx < 3 ? 'mm' : 'deg'})
               </div>
-              <div className="font-mono text-xs font-bold tabular-nums text-[#172B43]">
+              <div className="font-mono text-xs font-bold tabular-nums text-[#0F172A]">
                 {tcp ? tcp[idx].toFixed(2) : '--'}
               </div>
             </div>
@@ -44,12 +44,12 @@ export const TcpPosePanel: React.FC = () => {
       </div>
 
       <div>
-        <div className="mb-1.5 text-xs font-semibold text-[#172B43]">SDK Flange Pose (T0)</div>
+        <div className="mb-1.5 text-xs font-semibold text-[#0F172A]">SDK Flange Pose (T0)</div>
         <div className="grid grid-cols-3 gap-2">
           {AXIS_LABELS.map((label, idx) => (
             <div key={label} className="rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] px-2.5 py-1.5">
               <div className="text-[10px] font-medium text-[#64748B]">{label}</div>
-              <div className="font-mono text-[11px] font-semibold tabular-nums text-[#172B43]">
+              <div className="font-mono text-[11px] font-semibold tabular-nums text-[#0F172A]">
                 {flange ? flange[idx].toFixed(2) : '--'}
               </div>
             </div>

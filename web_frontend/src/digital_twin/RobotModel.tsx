@@ -13,11 +13,11 @@ import { TCPTrail } from './TCPTrail';
 
 const LINK_COLORS: Record<string, string> = {
   base_link: '#DCE3EB',
-  shoulder_link: '#087FC1',
+  shoulder_link: '#0D9488',
   upperarm_link: '#EFF3F8',
   forearm_link: '#EFF3F8',
-  wrist1_link: '#087FC1',
-  wrist2_link: '#0D8BD1',
+  wrist1_link: '#0D9488',
+  wrist2_link: '#0F766E',
   wrist3_link: '#CBD5E1',
 };
 
@@ -67,13 +67,13 @@ export function RobotModel({
     const loader = new STLLoader();
     const created: LoadedMesh[] = [];
     const ghostMaterial = new THREE.MeshStandardMaterial({
-      color: '#0EA5E9',
-      emissive: '#0284C7',
-      emissiveIntensity: 0.18,
-      roughness: 0.35,
+      color: '#06B6D4',
+      emissive: '#0891B2',
+      emissiveIntensity: 0.22,
+      roughness: 0.32,
       metalness: 0.1,
       transparent: true,
-      opacity: 0.34,
+      opacity: 0.36,
       depthWrite: false,
     });
 

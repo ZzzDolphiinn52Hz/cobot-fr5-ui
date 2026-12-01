@@ -2,7 +2,6 @@ import React from 'react';
 import { NavLink } from 'react-router-dom';
 import {
   Activity,
-  Bot,
   ChevronLeft,
   ChevronRight,
   Cpu,
@@ -12,6 +11,7 @@ import {
   Settings,
 } from 'lucide-react';
 import { useUiStore } from '../../stores/uiStore';
+import { TeleKinLogo } from '../brand/TeleKinLogo';
 
 interface NavItem {
   to: string;
@@ -36,19 +36,21 @@ export const Sidebar: React.FC = () => {
     <aside
       aria-label="Primary Navigation"
       className={`flex shrink-0 flex-col border-r border-[#E2E8F0] bg-white transition-[width] duration-200 ${
-        collapsed ? 'w-[72px]' : 'w-[220px]'
+        collapsed ? 'w-[74px]' : 'w-[228px]'
       }`}
     >
-      {/* Brand header */}
+      {/* TeleKin Brand Header */}
       <div className="flex h-16 items-center justify-between px-4">
         <div className="flex items-center gap-2.5 overflow-hidden">
-          <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-sky-50 text-[#087FC1]">
-            <Bot className="h-5 w-5" />
-          </div>
+          <TeleKinLogo className="h-9 w-9 shrink-0" />
           {!collapsed && (
             <div className="min-w-0">
-              <div className="truncate text-sm font-bold leading-tight text-[#172B43]">FR5 Control Center</div>
-              <div className="truncate text-[11px] font-medium text-[#64748B]">Industrial Digital Twin</div>
+              <div className="truncate text-[16px] font-extrabold leading-tight tracking-tight text-[#0F172A]">
+                TeleKin
+              </div>
+              <div className="truncate text-[9.5px] font-bold uppercase tracking-[0.09em] text-[#64748B]">
+                Cobot Control Center
+              </div>
             </div>
           )}
         </div>
@@ -57,14 +59,14 @@ export const Sidebar: React.FC = () => {
           onClick={() => setCollapsed(!collapsed)}
           title={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
           aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
-          className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-[#94A3B8] hover:bg-[#F1F5F9] hover:text-[#172B43]"
+          className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-[#94A3B8] hover:bg-[#F1F5F9] hover:text-[#0F172A]"
         >
           {collapsed ? <ChevronRight className="h-4 w-4" /> : <ChevronLeft className="h-4 w-4" />}
         </button>
       </div>
 
       {/* Navigation menu */}
-      <nav className="flex-1 space-y-1 px-3 py-2">
+      <nav className="flex-1 space-y-1 px-3 py-2.5">
         {NAV_ITEMS.map((item) => {
           const Icon = item.icon;
           return (
@@ -74,10 +76,10 @@ export const Sidebar: React.FC = () => {
               end={item.to === '/'}
               title={collapsed ? item.label : undefined}
               className={({ isActive }) =>
-                `group flex items-center gap-2.5 rounded-lg px-3 py-2.5 text-[13px] font-semibold transition-colors ${
+                `group flex items-center gap-2.5 rounded-xl px-3.5 py-2.5 text-[13px] font-semibold transition-all ${
                   isActive
-                    ? 'bg-[#087FC1] text-white shadow-xs'
-                    : 'text-[#334155] hover:bg-[#F1F5F9] hover:text-[#087FC1]'
+                    ? 'bg-[#0D9488] text-white shadow-sm shadow-teal-900/15'
+                    : 'text-[#334155] hover:bg-teal-50/70 hover:text-[#0D9488]'
                 }`
               }
             >
@@ -85,7 +87,7 @@ export const Sidebar: React.FC = () => {
                 <>
                   <Icon
                     className={`h-4 w-4 shrink-0 ${
-                      isActive ? 'text-white' : 'text-[#64748B] group-hover:text-[#087FC1]'
+                      isActive ? 'text-white' : 'text-[#64748B] group-hover:text-[#0D9488]'
                     }`}
                   />
                   {!collapsed && <span className="truncate">{item.label}</span>}

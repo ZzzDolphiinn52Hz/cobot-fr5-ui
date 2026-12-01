@@ -1,0 +1,26 @@
+# Default: no physical movement, no robot network traffic.
+driver: fairino
+fairino:
+  ip: 192.168.58.2
+  # Path to the parent of the fairino package (e.g. C:/sdk/windows).
+  sdk_path: third_party/windows
+  # Set only according to the matching SDK documentation. Empty uses its defaults.
+  rpc_kwargs: {}
+mock:
+  home_joints_deg: [0, -30, 60, 0, 45, 0]
+app:
+  request_ttl_sec: 60
+  bridge_port: 8765
+read_only: false
+motion:
+  physical_movej_enabled: true
+  physical_jog_enabled: true
+  physical_movel_enabled: true
+  physical_service_controls_enabled: true
+  unrestricted_limits: true
+  require_stationary_check: true
+  max_step_deg: 360.0
+  max_jog_step_deg: 30.0
+  max_teach_step_deg: 360.0
+  max_speed_pct: 100.0
+  command_timeout_sec: 60.0

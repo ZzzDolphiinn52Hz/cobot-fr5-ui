@@ -7,9 +7,9 @@
   body,
   #root {
     height: 100%;
-    font-family: "Segoe UI", Inter, system-ui, sans-serif;
-    background-color: #f1f5f9;
-    color: #172b43;
+    font-family: "Plus Jakarta Sans", "Segoe UI", Inter, system-ui, sans-serif;
+    background-color: #f8fafc;
+    color: #0f172a;
   }
 }
 

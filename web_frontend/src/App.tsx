@@ -31,7 +31,7 @@ const ROUTE_TITLES: Record<string, string> = {
 const AppRoutes: React.FC = () => {
   const telemetry = useTelemetryConnection();
   const location = useLocation();
-  const pageTitle = ROUTE_TITLES[location.pathname] ?? 'FR5 Control Center';
+  const pageTitle = ROUTE_TITLES[location.pathname] ?? 'TeleKin';
 
   return (
     <AppShell pageTitle={pageTitle} telemetry={telemetry}>

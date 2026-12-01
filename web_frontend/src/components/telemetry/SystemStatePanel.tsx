@@ -13,7 +13,7 @@ const StateRow: React.FC<RowProps> = ({ label, value, tone = 'default' }) => {
       ? 'text-[#DC2626] font-semibold'
       : tone === 'warn'
         ? 'text-[#D97706] font-semibold'
-        : 'text-[#172B43] font-medium';
+        : 'text-[#0F172A] font-medium';
   return (
     <div className="flex items-center justify-between gap-2 border-b border-[#F1F5F9] py-1.5 text-xs last:border-b-0">
       <span className="text-[#64748B]">{label}</span>

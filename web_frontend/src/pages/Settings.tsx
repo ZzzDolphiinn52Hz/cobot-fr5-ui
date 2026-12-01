@@ -22,7 +22,7 @@ export const Settings: React.FC = () => {
       {/* Backend System Configuration (Read-only) */}
       <section className="rounded-xl border border-[#E2E8F0] bg-white p-4 shadow-xs lg:col-span-6">
         <div className="mb-3 flex items-center justify-between">
-          <h2 className="text-sm font-bold text-[#172B43]">Backend System Configuration</h2>
+          <h2 className="text-sm font-bold text-[#0F172A]">Backend System Configuration</h2>
           <span className="inline-flex items-center gap-1 rounded bg-[#F1F5F9] px-2 py-0.5 text-[11px] font-semibold text-[#64748B]">
             <Shield className="h-3 w-3" />
             Read-Only
@@ -47,7 +47,7 @@ export const Settings: React.FC = () => {
           ].map(([k, v]) => (
             <div key={k} className="flex items-center justify-between py-2">
               <span className="text-[#64748B]">{k}</span>
-              <span className="font-mono font-semibold text-[#172B43]">{v}</span>
+              <span className="font-mono font-semibold text-[#0F172A]">{v}</span>
             </div>
           ))}
         </div>
@@ -57,13 +57,13 @@ export const Settings: React.FC = () => {
       <section className="rounded-xl border border-[#E2E8F0] bg-white p-4 shadow-xs lg:col-span-6">
         <div className="mb-3 flex items-center justify-between">
           <div>
-            <h2 className="text-sm font-bold text-[#172B43]">3D Display Preferences (Local Browser)</h2>
+            <h2 className="text-sm font-bold text-[#0F172A]">3D Display Preferences (Local Browser)</h2>
             <p className="text-xs text-[#64748B]">Stored safely in browser localStorage only</p>
           </div>
           <button
             type="button"
             onClick={resetPreferences}
-            className="inline-flex h-8 items-center gap-1.5 rounded-md border border-[#E2E8F0] bg-white px-2.5 text-xs font-semibold text-[#172B43] hover:bg-[#F8FAFC]"
+            className="inline-flex h-8 items-center gap-1.5 rounded-md border border-[#E2E8F0] bg-white px-2.5 text-xs font-semibold text-[#0F172A] hover:bg-[#F8FAFC]"
           >
             <RotateCcw className="h-3.5 w-3.5" />
             Reset
@@ -83,25 +83,25 @@ export const Settings: React.FC = () => {
           ).map(([key, label, value]) => (
             <label
               key={key}
-              className="flex cursor-pointer items-center justify-between rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] px-3 py-2 text-xs font-medium text-[#172B43]"
+              className="flex cursor-pointer items-center justify-between rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] px-3 py-2 text-xs font-medium text-[#0F172A]"
             >
               <span>{label}</span>
               <input
                 type="checkbox"
                 checked={value}
                 onChange={() => togglePref(key)}
-                className="h-4 w-4 accent-[#087FC1]"
+                className="h-4 w-4 accent-[#0D9488]"
               />
             </label>
           ))}
 
           <div className="flex items-center justify-between rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] px-3 py-2 text-xs">
-            <span className="font-medium text-[#172B43]">TCP Trail Max Samples</span>
+            <span className="font-medium text-[#0F172A]">TCP Trail Max Samples</span>
             <select
               aria-label="TCP Trail Max Samples"
               value={trailMaxPoints}
               onChange={(e) => setTrailMaxPoints(Number(e.target.value) as 100 | 300 | 600)}
-              className="rounded border border-[#E2E8F0] bg-white px-2 py-1 font-mono text-xs font-semibold text-[#172B43]"
+              className="rounded border border-[#E2E8F0] bg-white px-2 py-1 font-mono text-xs font-semibold text-[#0F172A]"
             >
               <option value={100}>100 points</option>
               <option value={300}>300 points</option>

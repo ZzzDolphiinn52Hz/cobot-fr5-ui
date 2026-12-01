@@ -98,7 +98,7 @@ function describeCommand(c: MotionCommandRecord): string {
 }
 
 const ghostBtn =
-  'inline-flex h-8 items-center gap-1.5 rounded-lg border border-[#E2E8F0] bg-white px-3 text-xs font-semibold text-[#172B43] hover:bg-[#F8FAFC] disabled:cursor-not-allowed disabled:text-[#94A3B8]';
+  'inline-flex h-8 items-center gap-1.5 rounded-lg border border-[#E2E8F0] bg-white px-3 text-xs font-semibold text-[#0F172A] hover:bg-[#F8FAFC] disabled:cursor-not-allowed disabled:text-[#94A3B8]';
 
 export const MotionControl: React.FC = () => {
   const status = useRobotStore((s) => s.status);
@@ -499,7 +499,7 @@ export const MotionControl: React.FC = () => {
       <section className="rounded-xl border border-[#E2E8F0] bg-white p-4 shadow-xs">
         <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
           <div className="flex flex-wrap items-center gap-2">
-            <h2 className="text-sm font-bold text-[#172B43]">Robot Status</h2>
+            <h2 className="text-sm font-bold text-[#0F172A]">Robot Status</h2>
             <Pill tone={isMock ? 'info' : anyPhysicalUnlocked ? 'err' : 'warn'}>
               {isMock
                 ? 'Mock Simulation Enabled'
@@ -523,7 +523,7 @@ export const MotionControl: React.FC = () => {
               className={`inline-flex h-8 items-center gap-1.5 rounded-lg px-3 text-xs font-semibold transition-colors ${
                 stationaryVerified
                   ? 'border border-emerald-200 bg-emerald-50 text-[#15803D] hover:bg-emerald-100'
-                  : 'bg-[#087FC1] text-white hover:bg-[#076EA8] disabled:cursor-not-allowed disabled:bg-[#CBD5E1] disabled:text-[#64748B]'
+                  : 'bg-[#0D9488] text-white hover:bg-[#0F766E] disabled:cursor-not-allowed disabled:bg-[#CBD5E1] disabled:text-[#64748B]'
               }`}
             >
               <ShieldCheck className="h-3.5 w-3.5" />
@@ -534,22 +534,22 @@ export const MotionControl: React.FC = () => {
 
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
           <div className="flex items-center gap-3 rounded-xl border border-[#E2E8F0] bg-[#FAFBFD] px-4 py-3">
-            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-white text-[#172B43] shadow-2xs ring-1 ring-[#E2E8F0]">
+            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-white text-[#0F172A] shadow-2xs ring-1 ring-[#E2E8F0]">
               <Cpu className="h-4 w-4" />
             </div>
             <div>
               <div className="text-[11px] font-medium text-[#64748B]">Robot state</div>
-              <div className="text-sm font-bold text-[#172B43]">{robotStateLabel}</div>
+              <div className="text-sm font-bold text-[#0F172A]">{robotStateLabel}</div>
             </div>
           </div>
 
           <div className="flex items-center gap-3 rounded-xl border border-[#E2E8F0] bg-[#FAFBFD] px-4 py-3">
-            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-white text-[#172B43] shadow-2xs ring-1 ring-[#E2E8F0]">
+            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-white text-[#0F172A] shadow-2xs ring-1 ring-[#E2E8F0]">
               <Layers className="h-4 w-4" />
             </div>
             <div>
               <div className="text-[11px] font-medium text-[#64748B]">Robot mode</div>
-              <div className="text-sm font-bold text-[#087FC1]">{robotModeLabel}</div>
+              <div className="text-sm font-bold text-[#0D9488]">{robotModeLabel}</div>
             </div>
           </div>
         </div>
@@ -576,7 +576,7 @@ export const MotionControl: React.FC = () => {
             <section className="rounded-xl border border-amber-300 bg-white p-4 shadow-xs">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div>
-                  <div className="text-sm font-bold text-[#172B43]">{describeCommand(displayCmd)}</div>
+                  <div className="text-sm font-bold text-[#0F172A]">{describeCommand(displayCmd)}</div>
                   <div className="font-mono text-[11px] text-[#64748B]">
                     speed {displayCmd.requested_speed_pct}% · id {displayCmd.command_id.slice(0, 8)}
                   </div>
@@ -635,8 +635,8 @@ export const MotionControl: React.FC = () => {
                     }}
                     className={`rounded-md px-3.5 py-1.5 text-xs font-semibold transition-colors ${
                       controlTab === tab.id
-                        ? 'bg-[#087FC1] text-white shadow-xs'
-                        : 'text-[#475569] hover:text-[#172B43]'
+                        ? 'bg-[#0D9488] text-white shadow-xs'
+                        : 'text-[#475569] hover:text-[#0F172A]'
                     }`}
                   >
                     {tab.label}
@@ -651,7 +651,7 @@ export const MotionControl: React.FC = () => {
                   value={speedPresets.includes(Number(speedPct)) ? speedPct : String(speedPresets[0] ?? 10)}
                   disabled={movejLocked && jogLocked}
                   onChange={(e) => setSpeedPct(e.target.value)}
-                  className="h-8 rounded-lg border border-[#E2E8F0] bg-white px-2.5 font-mono text-xs font-semibold text-[#172B43] focus:border-[#087FC1] focus:outline-none disabled:bg-[#F8FAFC] disabled:text-[#94A3B8]"
+                  className="h-8 rounded-lg border border-[#E2E8F0] bg-white px-2.5 font-mono text-xs font-semibold text-[#0F172A] focus:border-[#0D9488] focus:outline-none disabled:bg-[#F8FAFC] disabled:text-[#94A3B8]"
                 >
                   {speedPresets.map((v) => (
                     <option key={v} value={String(v)}>
@@ -679,7 +679,7 @@ export const MotionControl: React.FC = () => {
 
                     return (
                       <div key={idx} className="flex items-center gap-2.5">
-                        <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[#F1F5F9] font-mono text-xs font-bold text-[#172B43]">
+                        <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[#F1F5F9] font-mono text-xs font-bold text-[#0F172A]">
                           J{idx + 1}
                         </span>
 
@@ -695,7 +695,7 @@ export const MotionControl: React.FC = () => {
                             setTargetJoints(next);
                           }}
                           aria-label={`Target J${idx + 1}`}
-                          className="h-8 w-20 shrink-0 rounded-lg border border-transparent bg-transparent px-1.5 text-right font-mono text-xs font-bold tabular-nums text-[#172B43] hover:border-[#E2E8F0] focus:border-[#087FC1] focus:bg-white focus:outline-none disabled:text-[#94A3B8]"
+                          className="h-8 w-20 shrink-0 rounded-lg border border-transparent bg-transparent px-1.5 text-right font-mono text-xs font-bold tabular-nums text-[#0F172A] hover:border-[#E2E8F0] focus:border-[#0D9488] focus:bg-white focus:outline-none disabled:text-[#94A3B8]"
                         />
 
                         <button
@@ -703,7 +703,7 @@ export const MotionControl: React.FC = () => {
                           disabled={movejLocked}
                           onClick={() => handleNudgeTarget(idx, -nudge)}
                           aria-label={`Nudge target J${idx + 1} minus`}
-                          className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-[#E2E8F0] bg-white text-sm font-semibold text-[#475569] hover:bg-[#F8FAFC] hover:text-[#087FC1] disabled:cursor-not-allowed disabled:text-[#CBD5E1]"
+                          className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-[#E2E8F0] bg-white text-sm font-semibold text-[#475569] hover:bg-[#F8FAFC] hover:text-[#0D9488] disabled:cursor-not-allowed disabled:text-[#CBD5E1]"
                         >
                           −
                         </button>
@@ -722,7 +722,7 @@ export const MotionControl: React.FC = () => {
                             setTargetJoints(next);
                           }}
                           aria-label={`Slider J${idx + 1}`}
-                          className="h-2 flex-1 cursor-pointer accent-[#087FC1] disabled:cursor-not-allowed disabled:opacity-50"
+                          className="h-2 flex-1 cursor-pointer accent-[#0D9488] disabled:cursor-not-allowed disabled:opacity-50"
                         />
 
                         <button
@@ -730,7 +730,7 @@ export const MotionControl: React.FC = () => {
                           disabled={movejLocked}
                           onClick={() => handleNudgeTarget(idx, nudge)}
                           aria-label={`Nudge target J${idx + 1} plus`}
-                          className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-[#E2E8F0] bg-white text-sm font-semibold text-[#475569] hover:bg-[#F8FAFC] hover:text-[#087FC1] disabled:cursor-not-allowed disabled:text-[#CBD5E1]"
+                          className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-[#E2E8F0] bg-white text-sm font-semibold text-[#475569] hover:bg-[#F8FAFC] hover:text-[#0D9488] disabled:cursor-not-allowed disabled:text-[#CBD5E1]"
                         >
                           +
                         </button>
@@ -745,7 +745,7 @@ export const MotionControl: React.FC = () => {
                     type="submit"
                     disabled={Boolean(movejBlock) || busy}
                     title={movejBlock ? LOCK_TOOLTIP : undefined}
-                    className="inline-flex h-10 items-center justify-center gap-1.5 rounded-lg bg-[#087FC1] px-3 text-xs font-semibold text-white shadow-2xs hover:bg-[#076EA8] disabled:cursor-not-allowed disabled:bg-[#E2E8F0] disabled:text-[#64748B]"
+                    className="inline-flex h-10 items-center justify-center gap-1.5 rounded-lg bg-[#0D9488] px-3 text-xs font-semibold text-white shadow-2xs hover:bg-[#0F766E] disabled:cursor-not-allowed disabled:bg-[#E2E8F0] disabled:text-[#64748B]"
                   >
                     <Play className="h-3.5 w-3.5" />
                     {isMock ? 'Request Mock MoveJ' : 'Request Supervised MoveJ'}
@@ -767,7 +767,7 @@ export const MotionControl: React.FC = () => {
                       type="button"
                       onClick={handleRequestHome}
                       disabled={busy || !status.connected || Boolean(activeCmd)}
-                      className="inline-flex h-10 items-center justify-center gap-1.5 rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] px-3 text-xs font-semibold text-[#172B43] hover:bg-[#F1F5F9] disabled:cursor-not-allowed disabled:text-[#94A3B8]"
+                      className="inline-flex h-10 items-center justify-center gap-1.5 rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] px-3 text-xs font-semibold text-[#0F172A] hover:bg-[#F1F5F9] disabled:cursor-not-allowed disabled:text-[#94A3B8]"
                     >
                       <Home className="h-3.5 w-3.5" />
                       Home
@@ -777,7 +777,7 @@ export const MotionControl: React.FC = () => {
                       type="button"
                       onClick={() => handleRequestServiceCommand('reset_error')}
                       disabled={serviceLocked || busy || !status.connected || Boolean(activeCmd)}
-                      className="inline-flex h-10 items-center justify-center gap-1.5 rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] px-3 text-xs font-semibold text-[#172B43] hover:bg-[#F1F5F9] disabled:cursor-not-allowed disabled:text-[#94A3B8]"
+                      className="inline-flex h-10 items-center justify-center gap-1.5 rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] px-3 text-xs font-semibold text-[#0F172A] hover:bg-[#F1F5F9] disabled:cursor-not-allowed disabled:text-[#94A3B8]"
                     >
                       <Wrench className="h-3.5 w-3.5" />
                       Reset Error
@@ -810,7 +810,7 @@ export const MotionControl: React.FC = () => {
                           }}
                           className={`h-7 rounded-md border px-2 text-xs font-semibold capitalize ${
                             jogFrame === frame
-                              ? 'border-[#087FC1] bg-sky-50 text-[#087FC1]'
+                              ? 'border-[#0D9488] bg-teal-50 text-[#0D9488]'
                               : 'border-[#E2E8F0] bg-white text-[#64748B]'
                           }`}
                         >
@@ -828,7 +828,7 @@ export const MotionControl: React.FC = () => {
                         onClick={() => setJogStepDeg(stepVal)}
                         className={`h-7 rounded-md border px-2 font-mono text-xs font-semibold disabled:opacity-50 ${
                           jogStepDeg === stepVal
-                            ? 'border-[#087FC1] bg-sky-50 text-[#087FC1]'
+                            ? 'border-[#0D9488] bg-teal-50 text-[#0D9488]'
                             : 'border-[#E2E8F0] bg-white text-[#64748B]'
                         }`}
                       >
@@ -848,7 +848,7 @@ export const MotionControl: React.FC = () => {
                     return (
                       <div key={axis} className="flex items-center justify-between rounded-lg border border-[#E2E8F0] bg-[#FAFBFD] px-3 py-2">
                         <div className="flex items-center gap-2.5">
-                          <span className="flex h-7 w-8 items-center justify-center rounded-md bg-[#F1F5F9] font-mono text-xs font-bold text-[#172B43]">
+                          <span className="flex h-7 w-8 items-center justify-center rounded-md bg-[#F1F5F9] font-mono text-xs font-bold text-[#0F172A]">
                             {axisLabel}
                           </span>
                           <span className="font-mono text-xs font-semibold tabular-nums text-[#475569]">
@@ -863,7 +863,7 @@ export const MotionControl: React.FC = () => {
                             onMouseLeave={() => setJogHoverPreview(null)}
                             onClick={() => handleRequestJog(axis, -1)}
                             aria-label={`Jog ${axisLabel} minus`}
-                            className="h-8 min-w-14 rounded-lg border border-[#E2E8F0] bg-white px-2.5 font-mono text-xs font-bold text-[#172B43] hover:bg-sky-50 hover:text-[#087FC1] disabled:cursor-not-allowed disabled:text-[#94A3B8]"
+                            className="h-8 min-w-14 rounded-lg border border-[#E2E8F0] bg-white px-2.5 font-mono text-xs font-bold text-[#0F172A] hover:bg-teal-50 hover:text-[#0D9488] disabled:cursor-not-allowed disabled:text-[#94A3B8]"
                           >
                             −{jogStepDeg}
                             {unit}
@@ -875,7 +875,7 @@ export const MotionControl: React.FC = () => {
                             onMouseLeave={() => setJogHoverPreview(null)}
                             onClick={() => handleRequestJog(axis, 1)}
                             aria-label={`Jog ${axisLabel} plus`}
-                            className="h-8 min-w-14 rounded-lg border border-[#E2E8F0] bg-white px-2.5 font-mono text-xs font-bold text-[#172B43] hover:bg-sky-50 hover:text-[#087FC1] disabled:cursor-not-allowed disabled:text-[#94A3B8]"
+                            className="h-8 min-w-14 rounded-lg border border-[#E2E8F0] bg-white px-2.5 font-mono text-xs font-bold text-[#0F172A] hover:bg-teal-50 hover:text-[#0D9488] disabled:cursor-not-allowed disabled:text-[#94A3B8]"
                           >
                             +{jogStepDeg}
                             {unit}
@@ -924,7 +924,7 @@ export const MotionControl: React.FC = () => {
                           setTargetPose(next);
                         }}
                         aria-label={`Target ${CARTESIAN_SHORT[idx]}`}
-                        className="mt-0.5 w-full bg-transparent font-mono text-xs font-bold text-[#172B43] focus:outline-none disabled:text-[#94A3B8]"
+                        className="mt-0.5 w-full bg-transparent font-mono text-xs font-bold text-[#0F172A] focus:outline-none disabled:text-[#94A3B8]"
                       />
                     </label>
                   ))}
@@ -933,7 +933,7 @@ export const MotionControl: React.FC = () => {
                   <button
                     type="submit"
                     disabled={Boolean(movelBlock) || busy}
-                    className="inline-flex h-10 items-center justify-center gap-1.5 rounded-lg bg-[#087FC1] text-xs font-semibold text-white hover:bg-[#076EA8] disabled:bg-[#CBD5E1] disabled:text-[#64748B]"
+                    className="inline-flex h-10 items-center justify-center gap-1.5 rounded-lg bg-[#0D9488] text-xs font-semibold text-white hover:bg-[#0F766E] disabled:bg-[#CBD5E1] disabled:text-[#64748B]"
                   >
                     <Play className="h-3.5 w-3.5" />
                     Request MoveL
@@ -954,14 +954,14 @@ export const MotionControl: React.FC = () => {
             {/* Compact Integrated Gripper (ELGPS40-100) */}
             <div className="mt-4 border-t border-[#F1F5F9] pt-4">
               <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2">
-                <span className="text-xs font-bold text-[#172B43]">Gripper (ELGPS40-100)</span>
+                <span className="text-xs font-bold text-[#0F172A]">Gripper (ELGPS40-100)</span>
                 <div className="flex items-center gap-1.5">
                   <select
                     value={gripperIndex}
                     disabled={gripperLocked}
                     onChange={(e) => setGripperIndex(Number(e.target.value))}
                     aria-label="Gripper ID"
-                    className="h-7 rounded-md border border-[#E2E8F0] bg-[#FAFBFD] px-1.5 font-mono text-[11px] font-bold text-[#172B43]"
+                    className="h-7 rounded-md border border-[#E2E8F0] bg-[#FAFBFD] px-1.5 font-mono text-[11px] font-bold text-[#0F172A]"
                   >
                     {[1, 2, 3, 4].map((id) => (
                       <option key={id} value={id}>
@@ -999,10 +999,10 @@ export const MotionControl: React.FC = () => {
                   disabled={gripperLocked || busy || !status.connected}
                   onChange={(e) => setGripperPosPct(Number(e.target.value))}
                   aria-label="Gripper position slider"
-                  className="h-2 flex-1 cursor-pointer accent-[#087FC1] disabled:cursor-not-allowed disabled:opacity-50"
+                  className="h-2 flex-1 cursor-pointer accent-[#0D9488] disabled:cursor-not-allowed disabled:opacity-50"
                 />
                 <span className="text-[11px] font-medium text-[#64748B]">Close</span>
-                <span className="w-10 text-right font-mono text-xs font-bold tabular-nums text-[#172B43]">{gripperPosPct}%</span>
+                <span className="w-10 text-right font-mono text-xs font-bold tabular-nums text-[#0F172A]">{gripperPosPct}%</span>
               </div>
 
               <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2">
@@ -1033,7 +1033,7 @@ export const MotionControl: React.FC = () => {
                       disabled={gripperLocked}
                       onChange={(e) => setGripperForcePct(Number(e.target.value) || 50)}
                       aria-label="Gripper force percent"
-                      className="h-7 w-12 rounded-md border border-[#E2E8F0] bg-white px-1.5 text-right font-mono text-xs font-semibold text-[#172B43]"
+                      className="h-7 w-12 rounded-md border border-[#E2E8F0] bg-white px-1.5 text-right font-mono text-xs font-semibold text-[#0F172A]"
                     />
                     %
                   </label>
@@ -1042,7 +1042,7 @@ export const MotionControl: React.FC = () => {
                   type="button"
                   disabled={gripperLocked || busy || !status.connected || Boolean(activeCmd && activeCmd.command_type !== 'set_gripper')}
                   onClick={() => handleMoveGripper(gripperPosPct)}
-                  className="inline-flex h-8 items-center rounded-lg bg-[#087FC1] px-3 text-xs font-semibold text-white hover:bg-[#076EA8] disabled:bg-[#CBD5E1] disabled:text-[#64748B]"
+                  className="inline-flex h-8 items-center rounded-lg bg-[#0D9488] px-3 text-xs font-semibold text-white hover:bg-[#0F766E] disabled:bg-[#CBD5E1] disabled:text-[#64748B]"
                 >
                   Set {gripperPosPct}%
                 </button>
@@ -1061,7 +1061,7 @@ export const MotionControl: React.FC = () => {
               disabled={serviceLocked || busy || !status.connected || Boolean(activeCmd) || (requireStat && !stationaryVerified)}
               onClick={() => handleRequestServiceCommand('enable')}
               title={serviceLocked ? SUBSYSTEM_LOCK_TOOLTIP : 'Queue RobotEnable(1)'}
-              className="inline-flex h-7 items-center gap-1 rounded-md border border-[#E2E8F0] bg-white px-2.5 text-[11px] font-semibold text-[#172B43] hover:bg-emerald-50 hover:text-[#15803D] disabled:cursor-not-allowed disabled:bg-[#F8FAFC] disabled:text-[#94A3B8]"
+              className="inline-flex h-7 items-center gap-1 rounded-md border border-[#E2E8F0] bg-white px-2.5 text-[11px] font-semibold text-[#0F172A] hover:bg-emerald-50 hover:text-[#15803D] disabled:cursor-not-allowed disabled:bg-[#F8FAFC] disabled:text-[#94A3B8]"
             >
               <Power className="h-3 w-3" />
               Enable Servo
@@ -1071,7 +1071,7 @@ export const MotionControl: React.FC = () => {
               disabled={serviceLocked || busy || !status.connected || Boolean(activeCmd)}
               onClick={() => handleRequestServiceCommand('disable')}
               title={serviceLocked ? SUBSYSTEM_LOCK_TOOLTIP : 'Queue RobotEnable(0)'}
-              className="inline-flex h-7 items-center gap-1 rounded-md border border-[#E2E8F0] bg-white px-2.5 text-[11px] font-semibold text-[#172B43] hover:bg-amber-50 hover:text-[#B45309] disabled:cursor-not-allowed disabled:bg-[#F8FAFC] disabled:text-[#94A3B8]"
+              className="inline-flex h-7 items-center gap-1 rounded-md border border-[#E2E8F0] bg-white px-2.5 text-[11px] font-semibold text-[#0F172A] hover:bg-amber-50 hover:text-[#B45309] disabled:cursor-not-allowed disabled:bg-[#F8FAFC] disabled:text-[#94A3B8]"
             >
               <Power className="h-3 w-3" />
               Disable Servo
@@ -1081,7 +1081,7 @@ export const MotionControl: React.FC = () => {
               disabled={movelLocked}
               onClick={() => setControlTab('movel')}
               title={movelLocked ? SUBSYSTEM_LOCK_TOOLTIP : 'Open Cartesian MoveL'}
-              className="inline-flex h-7 items-center gap-1 rounded-md border border-[#E2E8F0] bg-white px-2.5 text-[11px] font-semibold text-[#172B43] hover:bg-sky-50 hover:text-[#087FC1] disabled:cursor-not-allowed disabled:bg-[#F8FAFC] disabled:text-[#94A3B8]"
+              className="inline-flex h-7 items-center gap-1 rounded-md border border-[#E2E8F0] bg-white px-2.5 text-[11px] font-semibold text-[#0F172A] hover:bg-teal-50 hover:text-[#0D9488] disabled:cursor-not-allowed disabled:bg-[#F8FAFC] disabled:text-[#94A3B8]"
             >
               {movelLocked ? <Lock className="h-3 w-3" /> : <Play className="h-3 w-3" />}
               Cartesian MoveL
@@ -1094,7 +1094,7 @@ export const MotionControl: React.FC = () => {
                 setJogFrame('base');
               }}
               title={jogLocked || !physicalMovelUnlocked ? SUBSYSTEM_LOCK_TOOLTIP : 'Open Cartesian Jog'}
-              className="inline-flex h-7 items-center gap-1 rounded-md border border-[#E2E8F0] bg-white px-2.5 text-[11px] font-semibold text-[#172B43] hover:bg-sky-50 hover:text-[#087FC1] disabled:cursor-not-allowed disabled:bg-[#F8FAFC] disabled:text-[#94A3B8]"
+              className="inline-flex h-7 items-center gap-1 rounded-md border border-[#E2E8F0] bg-white px-2.5 text-[11px] font-semibold text-[#0F172A] hover:bg-teal-50 hover:text-[#0D9488] disabled:cursor-not-allowed disabled:bg-[#F8FAFC] disabled:text-[#94A3B8]"
             >
               {jogLocked || !physicalMovelUnlocked ? <Lock className="h-3 w-3" /> : <Play className="h-3 w-3" />}
               Cartesian Jog +/-
@@ -1117,7 +1117,7 @@ export const MotionControl: React.FC = () => {
                 onClick={() => setDetailsTab((cur) => (cur === t.id ? null : t.id))}
                 className={`inline-flex h-7 items-center gap-1 rounded-md border px-2.5 text-[11px] font-semibold ${
                   detailsTab === t.id
-                    ? 'border-[#087FC1] bg-sky-50 text-[#087FC1]'
+                    ? 'border-[#0D9488] bg-teal-50 text-[#0D9488]'
                     : 'border-[#E2E8F0] bg-white text-[#64748B] hover:bg-[#F8FAFC]'
                 }`}
               >
@@ -1142,7 +1142,7 @@ export const MotionControl: React.FC = () => {
                   ].map(([k, v]) => (
                     <div key={k} className="flex justify-between py-1.5">
                       <span className="text-[#64748B]">{k}</span>
-                      <span className="font-mono font-semibold text-[#172B43]">{v}</span>
+                      <span className="font-mono font-semibold text-[#0F172A]">{v}</span>
                     </div>
                   ))}
                 </div>
@@ -1187,7 +1187,7 @@ export const MotionControl: React.FC = () => {
                     <tbody className="divide-y divide-[#F1F5F9]">
                       {motionState.history.map((item) => (
                         <tr key={item.command_id}>
-                          <td className="py-1.5 pr-2 font-semibold text-[#172B43]">{describeCommand(item)}</td>
+                          <td className="py-1.5 pr-2 font-semibold text-[#0F172A]">{describeCommand(item)}</td>
                           <td className="py-1.5 pr-2">
                             <Pill tone={stateTone(item.lifecycle_state)}>{item.lifecycle_state}</Pill>
                           </td>

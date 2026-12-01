@@ -19,11 +19,11 @@ export const StatusBar: React.FC<StatusBarProps> = ({ performance }) => {
       className="flex shrink-0 flex-wrap items-center justify-between gap-x-4 gap-y-1 border-t border-[#E2E8F0] bg-white px-5 py-2 text-xs text-[#64748B] lg:px-6"
     >
       <div className="flex flex-wrap items-center gap-4">
-        <span className="inline-flex items-center gap-1.5 font-medium text-[#172B43]">
+        <span className="inline-flex items-center gap-1.5 font-medium text-[#0F172A]">
           <span className={`h-2 w-2 rounded-full ${backendReachable ? 'bg-[#16A34A]' : 'bg-[#DC2626]'}`} />
           Backend {backendReachable ? 'online' : 'offline'}
         </span>
-        <span className="inline-flex items-center gap-1.5 font-medium text-[#172B43]">
+        <span className="inline-flex items-center gap-1.5 font-medium text-[#0F172A]">
           <span
             className={`h-2 w-2 rounded-full ${
               wsState === 'connected'

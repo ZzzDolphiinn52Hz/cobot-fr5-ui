@@ -17,11 +17,11 @@ const CardItem: React.FC<CardItemProps> = ({ icon, label, value, tone = 'default
         ? 'text-[#D97706]'
         : tone === 'error'
           ? 'text-[#DC2626]'
-          : 'text-[#172B43]';
+          : 'text-[#0F172A]';
 
   return (
     <div className="flex items-center gap-3 rounded-xl border border-[#E2E8F0] bg-white px-4 py-3 shadow-xs">
-      <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-[#F1F5F9] text-[#087FC1]">
+      <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-[#F1F5F9] text-[#0D9488]">
         {icon}
       </div>
       <div className="min-w-0">

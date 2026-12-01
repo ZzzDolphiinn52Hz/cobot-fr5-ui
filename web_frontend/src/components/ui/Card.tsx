@@ -6,7 +6,7 @@ const PILL_TONE: Record<PillTone, string> = {
   ok: 'border-emerald-200 bg-emerald-50 text-[#15803D]',
   warn: 'border-amber-200 bg-amber-50 text-[#B45309]',
   err: 'border-red-200 bg-red-50 text-[#DC2626]',
-  info: 'border-sky-200 bg-sky-50 text-[#087FC1]',
+  info: 'border-teal-200 bg-teal-50 text-[#0D9488]',
   muted: 'border-[#E2E8F0] bg-[#F8FAFC] text-[#64748B]',
 };
 
@@ -36,7 +36,7 @@ export const Card: React.FC<CardProps> = ({ title, subtitle, actions, className 
     {(title || actions) && (
       <header className="flex flex-wrap items-start justify-between gap-2 border-b border-[#F1F5F9] px-4 py-3">
         <div className="min-w-0">
-          {title && <h2 className="text-sm font-bold text-[#172B43]">{title}</h2>}
+          {title && <h2 className="text-sm font-bold text-[#0F172A]">{title}</h2>}
           {subtitle && <p className="mt-0.5 text-xs text-[#64748B]">{subtitle}</p>}
         </div>
         {actions && <div className="flex shrink-0 items-center gap-2">{actions}</div>}
@@ -73,7 +73,7 @@ export function Segmented<T extends string>({
           aria-selected={value === opt.id}
           onClick={() => onChange(opt.id)}
           className={`rounded-md px-3 py-1.5 text-xs font-semibold transition-colors ${
-            value === opt.id ? 'bg-white text-[#087FC1] shadow-xs' : 'text-[#64748B] hover:text-[#172B43]'
+            value === opt.id ? 'bg-white text-[#0D9488] shadow-xs' : 'text-[#64748B] hover:text-[#0F172A]'
           }`}
         >
           {opt.label}

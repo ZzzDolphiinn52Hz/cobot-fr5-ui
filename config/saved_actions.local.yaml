@@ -1,0 +1,135 @@
+schema_version: 1
+actions:
+- name: pick_and_place
+  driver: fairino
+  steps:
+  - id: step_mx30mgbe_1g72
+    type: move_j
+    label: Pose 1
+    joints_deg:
+    - -167.99
+    - -106.05
+    - -113.02
+    - -49.55
+    - 92.53
+    - -84.51
+    tcp_mm_deg:
+    - -537.96
+    - -14.98
+    - 213.81
+    - -177.35
+    - -1.14
+    - -173.48
+    speed_pct: 30.0
+    gripper_pos_pct: null
+    gripper_force_pct: 50.0
+    gripper_index: 2
+    wait_sec: null
+  - id: step_mx30ou69_omhf
+    type: move_j
+    label: Pose 2
+    joints_deg:
+    - -130.78
+    - -133.81
+    - -78.01
+    - -53.99
+    - 92.48
+    - -44.56
+    tcp_mm_deg:
+    - -557.0
+    - -496.68
+    - 157.92
+    - -175.27
+    - -1.18
+    - -176.18
+    speed_pct: 30.0
+    gripper_pos_pct: null
+    gripper_force_pct: 50.0
+    gripper_index: 2
+    wait_sec: null
+  - id: step_mx30pcq8_xx19
+    type: gripper
+    label: Grip 80%
+    joints_deg: null
+    tcp_mm_deg: null
+    speed_pct: 20.0
+    gripper_pos_pct: 80.0
+    gripper_force_pct: 50.0
+    gripper_index: 2
+    wait_sec: null
+  - id: step_mx30roca_hj8o
+    type: wait
+    label: Wait 0.5s
+    joints_deg: null
+    tcp_mm_deg: null
+    speed_pct: 20.0
+    gripper_pos_pct: null
+    gripper_force_pct: 50.0
+    gripper_index: 2
+    wait_sec: 0.5
+  - id: step_mx30pu7z_wxy4
+    type: move_j
+    label: Pose 3
+    joints_deg:
+    - -100.95
+    - -110.05
+    - -117.79
+    - -39.05
+    - 92.55
+    - -10.32
+    tcp_mm_deg:
+    - -193.98
+    - -490.94
+    - 163.89
+    - -176.48
+    - 1.95
+    - 179.51
+    speed_pct: 30.0
+    gripper_pos_pct: null
+    gripper_force_pct: 50.0
+    gripper_index: 2
+    wait_sec: null
+  - id: step_mx30q0og_6txo
+    type: gripper
+    label: Open (0%)
+    joints_deg: null
+    tcp_mm_deg: null
+    speed_pct: 20.0
+    gripper_pos_pct: 0.0
+    gripper_force_pct: 50.0
+    gripper_index: 2
+    wait_sec: null
+  - id: step_mx30s00a_glzg
+    type: wait
+    label: Wait 0.5s
+    joints_deg: null
+    tcp_mm_deg: null
+    speed_pct: 20.0
+    gripper_pos_pct: null
+    gripper_force_pct: 50.0
+    gripper_index: 2
+    wait_sec: 0.5
+  - id: step_mx30qaft_7kju
+    type: move_j
+    label: Pose 4
+    joints_deg:
+    - -133.04
+    - -92.92
+    - -117.22
+    - -54.91
+    - 92.56
+    - -10.42
+    tcp_mm_deg:
+    - -394.71
+    - -280.22
+    - 287.24
+    - -174.67
+    - 1.61
+    - 147.57
+    speed_pct: 30.0
+    gripper_pos_pct: null
+    gripper_force_pct: 50.0
+    gripper_index: 2
+    wait_sec: null
+  created_at_utc: '2026-11-30T08:43:16.807477+00:00'
+  updated_at_utc: '2026-11-30T08:43:16.807477+00:00'

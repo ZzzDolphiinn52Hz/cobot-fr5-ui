@@ -36,7 +36,7 @@ class SceneErrorBoundary extends Component<{ children: React.ReactNode }, ErrorB
         <div className="flex h-full items-center justify-center rounded-lg border border-red-200 bg-red-50 p-6 text-center">
           <div>
             <AlertTriangle className="mx-auto mb-2 h-8 w-8 text-[#DC2626]" />
-            <p className="text-sm font-semibold text-[#172B43]">3D WebGL Viewport Unavailable</p>
+            <p className="text-sm font-semibold text-[#0F172A]">3D WebGL Viewport Unavailable</p>
             <p className="mt-1 text-xs text-[#64748B]">{this.state.message}</p>
           </div>
         </div>
@@ -64,8 +64,8 @@ function PillBtn({
       onClick={onClick}
       className={`inline-flex h-8 items-center gap-1.5 rounded-lg border px-2.5 text-xs font-semibold transition ${
         active
-          ? 'border-[#087FC1] bg-sky-50 text-[#087FC1]'
-          : 'border-[#E2E8F0] bg-white text-[#172B43] hover:bg-[#F8FAFC]'
+          ? 'border-[#0D9488] bg-teal-50 text-[#0D9488]'
+          : 'border-[#E2E8F0] bg-white text-[#0F172A] hover:bg-[#F8FAFC]'
       }`}
     >
       {children}
@@ -118,15 +118,15 @@ export function RobotScene({
       {/* Clean 4-button Digital Twin Header matching reference mockups */}
       <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2.5">
-          <h2 className="text-sm font-bold text-[#172B43]">Digital Twin</h2>
+          <h2 className="text-sm font-bold text-[#0F172A]">Digital Twin</h2>
           {ghostJointsDeg && (
-            <span className="inline-flex items-center gap-2 rounded-full bg-sky-50 px-2.5 py-0.5 text-[11px] font-medium text-[#087FC1]">
+            <span className="inline-flex items-center gap-2 rounded-full bg-teal-50 px-2.5 py-0.5 text-[11px] font-medium text-[#0D9488]">
               <span className="inline-flex items-center gap-1">
-                <span className="h-2 w-2 rounded-full bg-[#172B43]" />
+                <span className="h-2 w-2 rounded-full bg-[#0F172A]" />
                 Current
               </span>
               <span className="inline-flex items-center gap-1">
-                <span className="h-2 w-2 rounded-full bg-[#0EA5E9]/50 ring-1 ring-[#0EA5E9]" />
+                <span className="h-2 w-2 rounded-full bg-[#06B6D4]/55 ring-1 ring-[#06B6D4]" />
                 Target
               </span>
             </span>
@@ -173,7 +173,7 @@ export function RobotScene({
                       triggerCamera('preset', preset);
                       setMenuOpen(false);
                     }}
-                    className="rounded-md border border-[#E2E8F0] bg-[#F8FAFC] py-1 text-[11px] font-semibold text-[#172B43] hover:border-[#087FC1] hover:text-[#087FC1]"
+                    className="rounded-md border border-[#E2E8F0] bg-[#F8FAFC] py-1 text-[11px] font-semibold text-[#0F172A] hover:border-[#0D9488] hover:text-[#0D9488]"
                   >
                     {label}
                   </button>
@@ -193,7 +193,7 @@ export function RobotScene({
                   ['smoothMotion', 'Smooth Motion', smoothMotion],
                 ] as const
               ).map(([pref, label, val]) => (
-                <label key={pref} className="flex cursor-pointer items-center justify-between rounded px-2 py-1 text-xs text-[#172B43] hover:bg-[#F8FAFC]">
+                <label key={pref} className="flex cursor-pointer items-center justify-between rounded px-2 py-1 text-xs text-[#0F172A] hover:bg-[#F8FAFC]">
                   <span>{label}</span>
                   <input type="checkbox" checked={val} onChange={() => togglePref(pref)} />
                 </label>
@@ -202,7 +202,7 @@ export function RobotScene({
               <button
                 type="button"
                 onClick={clearTrail}
-                className="mt-1.5 flex w-full items-center justify-center gap-1.5 rounded-md border border-[#E2E8F0] py-1 text-xs font-semibold text-[#64748B] hover:bg-[#F8FAFC] hover:text-[#172B43]"
+                className="mt-1.5 flex w-full items-center justify-center gap-1.5 rounded-md border border-[#E2E8F0] py-1 text-xs font-semibold text-[#64748B] hover:bg-[#F8FAFC] hover:text-[#0F172A]"
               >
                 <Trash2 className="h-3 w-3" />
                 Clear Trail
@@ -251,8 +251,8 @@ export function RobotScene({
         {!poseVisible && (
           <div className="absolute inset-0 z-10 flex items-center justify-center bg-[#F4F7FB]/90 p-6 backdrop-blur-[1px]">
             <div className="w-full max-w-sm rounded-xl border border-[#E2E8F0] bg-white p-6 text-center shadow-sm">
-              <BoxIcon className="mx-auto mb-3 h-10 w-10 text-[#087FC1]" />
-              <h3 className="text-sm font-bold text-[#172B43]">
+              <BoxIcon className="mx-auto mb-3 h-10 w-10 text-[#0D9488]" />
+              <h3 className="text-sm font-bold text-[#0F172A]">
                 {loadError
                   ? '3D Asset Error'
                   : !backendReachable
@@ -283,7 +283,7 @@ export function RobotScene({
                   type="button"
                   disabled={connectBusy}
                   onClick={onConnect}
-                  className="mt-4 inline-flex items-center gap-1.5 rounded-lg bg-[#087FC1] px-4 py-2 text-xs font-semibold text-white hover:bg-[#066CA6] disabled:opacity-50"
+                  className="mt-4 inline-flex items-center gap-1.5 rounded-lg bg-[#0D9488] px-4 py-2 text-xs font-semibold text-white hover:bg-[#0F766E] disabled:opacity-50"
                 >
                   <Power className="h-3.5 w-3.5" />
                   <span>{connectBusy ? 'Connecting…' : 'Connect'}</span>

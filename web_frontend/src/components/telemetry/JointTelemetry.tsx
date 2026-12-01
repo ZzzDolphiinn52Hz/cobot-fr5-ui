@@ -31,21 +31,21 @@ export const JointTelemetry: React.FC = () => {
 
         return (
           <div key={idx} className="flex items-center gap-3">
-            <span className="w-6 shrink-0 text-xs font-bold text-[#172B43]">J{idx + 1}</span>
+            <span className="w-6 shrink-0 text-xs font-bold text-[#0F172A]">J{idx + 1}</span>
             <div
               className="h-2 flex-1 overflow-hidden rounded-full bg-[#E2E8F0]"
               title={`URDF [${low}°, ${high}°]`}
             >
               <div
                 className={`h-full rounded-full transition-[width] duration-75 ${
-                  rawVal === null ? 'bg-transparent' : nearLimit ? 'bg-[#D97706]' : 'bg-[#087FC1]'
+                  rawVal === null ? 'bg-transparent' : nearLimit ? 'bg-[#D97706]' : 'bg-[#0D9488]'
                 }`}
                 style={{ width: `${pct}%` }}
               />
             </div>
             <span
               className={`w-24 shrink-0 text-right font-mono text-xs font-bold tabular-nums ${
-                rawVal === null ? 'text-[#94A3B8]' : nearLimit ? 'text-[#D97706]' : 'text-[#172B43]'
+                rawVal === null ? 'text-[#94A3B8]' : nearLimit ? 'text-[#D97706]' : 'text-[#0F172A]'
               }`}
             >
               {rawVal !== null && Number.isFinite(rawVal) ? `${rawVal.toFixed(3)} deg` : '-- deg'}

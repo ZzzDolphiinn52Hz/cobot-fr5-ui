@@ -12,7 +12,7 @@ import {
 import { Trash2 } from 'lucide-react';
 import { useRobotStore } from '../../stores/robotStore';
 
-const JOINT_COLORS = ['#087FC1', '#16A34A', '#D97706', '#7C3AED', '#DC2626', '#0F766E'];
+const JOINT_COLORS = ['#0D9488', '#16A34A', '#D97706', '#7C3AED', '#DC2626', '#0F766E'];
 
 export const JointHistoryChart: React.FC = () => {
   const history = useRobotStore((s) => s.jointHistory);
@@ -22,7 +22,7 @@ export const JointHistoryChart: React.FC = () => {
     <section className="rounded-xl border border-[#E2E8F0] bg-white p-4 shadow-xs">
       <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
         <div>
-          <h3 className="text-sm font-bold text-[#172B43]">Live Joint Angle History</h3>
+          <h3 className="text-sm font-bold text-[#0F172A]">Live Joint Angle History</h3>
           <p className="text-xs text-[#64748B]">
             Last {history.length} host telemetry samples (max 120, degrees)
           </p>
@@ -31,7 +31,7 @@ export const JointHistoryChart: React.FC = () => {
           type="button"
           onClick={clearJointHistory}
           disabled={history.length === 0}
-          className="inline-flex h-7 items-center gap-1 rounded-md border border-[#E2E8F0] bg-white px-2.5 text-xs font-medium text-[#64748B] hover:bg-[#F8FAFC] hover:text-[#172B43] disabled:cursor-not-allowed disabled:opacity-50"
+          className="inline-flex h-7 items-center gap-1 rounded-md border border-[#E2E8F0] bg-white px-2.5 text-xs font-medium text-[#64748B] hover:bg-[#F8FAFC] hover:text-[#0F172A] disabled:cursor-not-allowed disabled:opacity-50"
         >
           <Trash2 className="h-3.5 w-3.5" />
           Clear
