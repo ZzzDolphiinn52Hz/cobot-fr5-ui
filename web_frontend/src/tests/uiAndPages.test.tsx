@@ -200,7 +200,7 @@ describe('Industrial HMI Components & Safety-Locked Pages', () => {
         <AIMCP />
       </QueryClientProvider>,
     );
-    expect(screen.getByText(/FR5 AI \/ MCP Copilot/i)).toBeInTheDocument();
+    expect(screen.getByText(/TeleKin AI \/ MCP Copilot/i)).toBeInTheDocument();
     expect(screen.getByText(/Human-in-the-loop/i)).toBeInTheDocument();
     await waitFor(() => expect(screen.getByText('get_robot_status')).toBeInTheDocument());
     expect(await screen.findByText('Proposed Plan: Pending from MCP')).toBeInTheDocument();
