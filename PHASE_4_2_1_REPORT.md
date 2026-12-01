@@ -89,7 +89,10 @@ Documented in [environment.json](environment.json):
 ### Modified
 - [PROJECT_STATUS.md](PROJECT_STATUS.md) — Recorded Phase 4.2.1 completion and kept Phase 4.2.2 (company PC migration) & Phase 4.2.3 (release packaging) open.
 
-*(Existing `requirements.txt`, `requirements-web.txt`, `requirements-3d.txt`, `web_frontend/package-lock.json`, and `.gitignore` were verified and preserved cleanly.)*
+### Removed
+- `requirements.txt`, `requirements-web.txt`, `requirements-3d.txt` — superseded by the standardized `requirements-runtime*.txt` and `requirements-dev*.txt` manifests (references in [README.md](README.md) updated accordingly).
+
+*(Existing `web_frontend/package-lock.json` and `.gitignore` were verified and preserved cleanly.)*
 
 ---
 

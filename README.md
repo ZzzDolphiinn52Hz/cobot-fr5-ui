@@ -42,7 +42,7 @@ Giải nén zip vào thư mục riêng, mở PowerShell tại thư mục `fr5_py
 py -0p
 py -3.10 -m venv .venv
 .\.venv\Scripts\python.exe -m pip install --upgrade pip
-.\.venv\Scripts\python.exe -m pip install -r requirements.txt
+.\.venv\Scripts\python.exe -m pip install -r requirements-dev.lock.txt
 .\.venv\Scripts\python.exe -m unittest discover -s tests -v
 .\.venv\Scripts\python.exe main.py
 ```
@@ -53,7 +53,7 @@ Linux (mock hoặc SDK Linux phù hợp):
 
 ```bash
 python3 -m venv .venv
-.venv/bin/python -m pip install -r requirements.txt
+.venv/bin/python -m pip install -r requirements-dev.txt
 .venv/bin/python -m unittest discover -s tests -v
 .venv/bin/python main.py
 ```
@@ -171,8 +171,7 @@ Phase 2.3 upgrades the Industrial Light HMI and 3D URDF/STL visualization while 
 
 ```bash
 source .venv/Scripts/activate
-python -m pip install -r requirements.txt
-python -m pip install -r requirements-3d.txt
+python -m pip install -r requirements-dev.lock.txt
 ```
 
 ### Lệnh chạy Mock Mode & Kiểm thử (Windows Git Bash)
@@ -211,7 +210,7 @@ Phase 2.4 tách lớp thu thập telemetry và bộ nhớ đệm trạng thái r
 ### Cài đặt Web dependencies (Windows PowerShell)
 
 ```powershell
-.\.venv\Scripts\python.exe -m pip install -r requirements-web.txt
+.\.venv\Scripts\python.exe -m pip install -r requirements-runtime.lock.txt
 ```
 
 ### Chạy Web Backend trên Windows PowerShell (Mock Mode)
