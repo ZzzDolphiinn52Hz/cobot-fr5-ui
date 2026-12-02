@@ -1,10 +1,12 @@
 <svg viewBox="0 0 64 64" fill="none" xmlns="http://www.w3.org/2000/svg">
-  <rect width="64" height="64" rx="14" fill="#FFFFFF"/>
-  <path d="M32 6L54 18.8V27M32 6L10 18.8V45.2L22 52.2" stroke="#0F172A" stroke-width="4.4" stroke-linecap="round" stroke-linejoin="round"/>
-  <path d="M54 32V45.2L32 58L26.5 54.8" stroke="#06B6D4" stroke-width="4.4" stroke-linecap="round" stroke-linejoin="round"/>
-  <rect x="21" y="42" width="9" height="11.5" rx="2.8" fill="#0D9488"/>
-  <path d="M25.5 41.5L41 31.5L31.5 21" stroke="#0D9488" stroke-width="5.8" stroke-linecap="round" stroke-linejoin="round"/>
-  <circle cx="25.5" cy="42" r="3.8" fill="#0F172A" stroke="#FFFFFF" stroke-width="1.5"/>
-  <circle cx="41" cy="31.5" r="4.4" fill="#06B6D4" stroke="#0F172A" stroke-width="1.6"/>
-  <circle cx="31.5" cy="21" r="3" fill="#0D9488" stroke="#FFFFFF" stroke-width="1.4"/>
+  <defs>
+    <linearGradient id="tk-grad" x1="8" y1="8" x2="56" y2="56" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#3284FF"/>
+      <stop offset="100%" stop-color="#00C9B7"/>
+    </linearGradient>
+  </defs>
+  <rect width="64" height="64" rx="14" fill="#091C29"/>
+  <rect x="2" y="2" width="60" height="60" rx="12" stroke="#25465D" stroke-width="2"/>
+  <path d="M12 18H33V24.5H25.5V47H18.5V24.5H12V18Z" fill="#F1F5F9"/>
+  <path d="M35.5 18H42.5V30.2L51.5 18H55.5L45.2 31.8L56 47H47.6L39.5 35.5L35.5 40.6V47H35.5V18Z" fill="url(#tk-grad)"/>
 </svg>

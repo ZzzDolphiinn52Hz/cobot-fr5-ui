@@ -5,66 +5,34 @@ interface TeleKinLogoProps {
 }
 
 /**
- * TeleKin Brand Emblem — Precision Teal (#0D9488), Obsidian (#0F172A), Electric Cyan (#06B6D4).
- * Geometric hexagon framing a stylized 2-segment collaborative robotic arm.
+ * Provisional TeleKin Robotics TK Monogram (Kinetic Spectrum v2.0).
+ * Minimal geometric T + K mark using white (#F1F5F9) and Signal Teal / Electric Blue gradient.
+ * Documented as provisional in branding.md pending explicit final logo approval.
  */
 export const TeleKinLogo: React.FC<TeleKinLogoProps> = ({ className = 'h-9 w-9' }) => (
   <svg
-    viewBox="0 0 64 64"
+    viewBox="0 0 48 48"
     fill="none"
     xmlns="http://www.w3.org/2000/svg"
     className={className}
     aria-label="TeleKin Logo"
   >
-    {/* Left & Top Obsidian Hexagon Frame */}
+    <defs>
+      <linearGradient id="telekin-tk-grad" x1="22" y1="8" x2="42" y2="40" gradientUnits="userSpaceOnUse">
+        <stop offset="0%" stopColor="#3284FF" />
+        <stop offset="55%" stopColor="#0EA5E9" />
+        <stop offset="100%" stopColor="#00C9B7" />
+      </linearGradient>
+    </defs>
+    {/* Geometric T (crisp white) */}
     <path
-      d="M32 4.5L55 17.8V26.5M32 4.5L9 17.8V46.2L21.5 53.4"
-      stroke="#0F172A"
-      strokeWidth="4.2"
-      strokeLinecap="round"
-      strokeLinejoin="round"
+      d="M5 10H25.5V15.4H18.2V38H12.4V15.4H5V10Z"
+      fill="#F1F5F9"
     />
-    {/* Right & Bottom-Right Electric Cyan Hexagon Accent */}
+    {/* Geometric K (Electric Blue -> Signal Teal) */}
     <path
-      d="M55 31.5V46.2L32 59.5L26.5 56.3"
-      stroke="#06B6D4"
-      strokeWidth="4.2"
-      strokeLinecap="round"
-      strokeLinejoin="round"
+      d="M27.2 10H33V21.2L41.2 10H45L36.2 22.1L45.6 38H38.6L31.4 26L27.2 31.2V38H27.2V10Z"
+      fill="url(#telekin-tk-grad)"
     />
-    {/* Cobot Base Pedestal */}
-    <path
-      d="M20 50.5V40.5C20 37.5 22.4 35.2 25.4 35.2H27.8"
-      stroke="#0F172A"
-      strokeWidth="4.4"
-      strokeLinecap="round"
-    />
-    <rect x="20.5" y="42.5" width="9.5" height="12" rx="3" fill="#0D9488" />
-    {/* Lower Arm Link */}
-    <path
-      d="M25.5 42L41.5 31.5"
-      stroke="#0D9488"
-      strokeWidth="6.2"
-      strokeLinecap="round"
-    />
-    {/* Upper Arm Link */}
-    <path
-      d="M41.5 31.5L31.5 20.5"
-      stroke="#0F766E"
-      strokeWidth="5.4"
-      strokeLinecap="round"
-    />
-    {/* End-effector / Gripper Tip */}
-    <path
-      d="M27.5 23.8L24.5 20.2M31.8 16.8L28.8 13.5"
-      stroke="#06B6D4"
-      strokeWidth="3.2"
-      strokeLinecap="round"
-    />
-    {/* Rotary Joints */}
-    <circle cx="25.5" cy="42.5" r="4.2" fill="#0F172A" stroke="#FFFFFF" strokeWidth="1.6" />
-    <circle cx="41.5" cy="31.5" r="4.6" fill="#06B6D4" stroke="#0F172A" strokeWidth="1.8" />
-    <circle cx="41.5" cy="31.5" r="1.6" fill="#FFFFFF" />
-    <circle cx="31.5" cy="20.5" r="3.2" fill="#0D9488" stroke="#FFFFFF" strokeWidth="1.4" />
   </svg>
 );

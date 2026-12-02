@@ -1,3 +1,6 @@
+@import "./fonts.css";
+@import "./tokens.css";
+
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
@@ -7,12 +10,47 @@
   body,
   #root {
     height: 100%;
-    font-family: "Plus Jakarta Sans", "Segoe UI", Inter, system-ui, sans-serif;
-    background-color: #f8fafc;
-    color: #0f172a;
+    font-family: var(--font-ui);
+    background-color: var(--app-background);
+    color: var(--text-primary);
+    color-scheme: dark;
+  }
+
+  button:focus-visible,
+  a:focus-visible,
+  input:focus-visible,
+  select:focus-visible,
+  textarea:focus-visible {
+    outline: 2px solid var(--brand-teal);
+    outline-offset: 2px;
   }
 }
 
 .tabular-nums {
   font-variant-numeric: tabular-nums;
+}
+
+/* Refined dark workstation scrollbars */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: rgba(54, 92, 120, 0.7) rgba(9, 24, 39, 0.6);
+}
+
+*::-webkit-scrollbar {
+  width: 7px;
+  height: 7px;
+}
+
+*::-webkit-scrollbar-track {
+  background: rgba(9, 24, 39, 0.6);
+  border-radius: 999px;
+}
+
+*::-webkit-scrollbar-thumb {
+  background: rgba(54, 92, 120, 0.72);
+  border-radius: 999px;
+}
+
+*::-webkit-scrollbar-thumb:hover {
+  background: rgba(0, 201, 183, 0.55);
 }

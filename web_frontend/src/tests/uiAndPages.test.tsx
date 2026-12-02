@@ -534,4 +534,41 @@ describe("Industrial HMI Components & Safety-Locked Pages", () => {
     expect(useUiStore.getState().errorAlert).toBeNull();
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
   });
+
+  it("maps asymmetric joint ruler markers accurately at 0 deg and hides markers when disconnected", () => {
+    act(() => {
+      useRobotStore.setState({
+        description: null,
+        status: {
+          ...useRobotStore.getState().status,
+          connected: true,
+          stale: false,
+          joints_deg: [0, 0, 0, 0, 0, 0],
+        },
+      });
+    });
+
+    const { container, rerender } = render(<JointTelemetry />);
+    const markers = Array.from(container.querySelectorAll('span[style*="left:"]')).filter((el) =>
+      el.className.includes("rounded-full"),
+    ) as HTMLElement[];
+    expect(markers).toHaveLength(6);
+    expect(parseFloat(markers[0].style.left)).toBeCloseTo(50, 2);
+    expect(parseFloat(markers[1].style.left)).toBeCloseTo(75.714, 2);
+    expect(parseFloat(markers[3].style.left)).toBeCloseTo(75.714, 2);
+
+    act(() => {
+      useRobotStore.setState({
+        status: {
+          ...useRobotStore.getState().status,
+          connected: false,
+        },
+      });
+    });
+    rerender(<JointTelemetry />);
+    const markersOff = Array.from(container.querySelectorAll('span[style*="left:"]')).filter((el) =>
+      el.className.includes("rounded-full"),
+    );
+    expect(markersOff).toHaveLength(0);
+  });
 });

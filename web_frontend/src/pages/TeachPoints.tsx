@@ -249,7 +249,7 @@ export const TeachPoints: React.FC = () => {
       {feedback && feedback.tone === 'ok' && (
         <div
           role="status"
-          className="shrink-0 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-2 text-xs font-medium text-[#15803D]"
+          className="shrink-0 rounded-xl border border-emerald-500/40 bg-emerald-950/60 px-4 py-2 text-xs font-medium text-emerald-300"
         >
           {feedback.msg}
         </div>
@@ -257,14 +257,14 @@ export const TeachPoints: React.FC = () => {
 
       {/* Right Workspace: Internal-scroll Saved Teach Points + Fixed Position Inspector */}
       <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-hidden">
-        <section className="flex min-h-0 flex-1 flex-col rounded-xl border border-[#E2E8F0] bg-white p-4 shadow-xs">
+        <section className="flex min-h-0 flex-1 flex-col rounded-xl border border-[#25465D] bg-[#0D2032] p-4 shadow-xs">
           <div className="mb-3 flex shrink-0 flex-wrap items-center justify-between gap-2">
-            <h2 className="text-sm font-bold text-[#0F172A]">Saved Teach Points ({positions.length})</h2>
+            <h2 className="text-sm font-bold text-[#F1F5F9]">Saved Teach Points ({positions.length})</h2>
             <button
               type="button"
               disabled={!canWritePoints || !status.connected || mutating}
               onClick={() => setCaptureOpen((v) => !v)}
-              className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-[#0D9488] px-3 text-xs font-semibold text-white shadow-2xs hover:bg-[#0F766E] disabled:cursor-not-allowed disabled:bg-[#CBD5E1] disabled:text-[#64748B]"
+              className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-[#00A89A] px-3 text-xs font-semibold text-white shadow-2xs hover:bg-[#00C9B7] disabled:cursor-not-allowed disabled:bg-[#19374D] disabled:text-[#849AAF]"
             >
               <Plus className="h-3.5 w-3.5" />
               Capture Current Position
@@ -272,7 +272,7 @@ export const TeachPoints: React.FC = () => {
           </div>
 
           {captureOpen && (
-            <form onSubmit={(e) => void handleSaveCurrent(e)} className="mb-3 flex shrink-0 flex-wrap items-center gap-2 rounded-lg border border-[#E2E8F0] bg-[#FAFBFD] p-2.5">
+            <form onSubmit={(e) => void handleSaveCurrent(e)} className="mb-3 flex shrink-0 flex-wrap items-center gap-2 rounded-lg border border-[#25465D] bg-[#091827] p-2.5">
               <input
                 type="text"
                 value={newName}
@@ -280,16 +280,16 @@ export const TeachPoints: React.FC = () => {
                 placeholder="Point name (e.g. p1)..."
                 aria-label="New position name"
                 autoFocus
-                className="h-8 flex-1 rounded-md border border-[#E2E8F0] bg-white px-2.5 text-xs text-[#0F172A] focus:border-[#0D9488] focus:outline-none"
+                className="h-8 flex-1 rounded-md border border-[#25465D] bg-[#0D2032] px-2.5 text-xs text-[#F1F5F9] focus:border-[#0D9488] focus:outline-none"
               />
-              <label className="flex items-center gap-1 text-xs text-[#64748B]">
+              <label className="flex items-center gap-1 text-xs text-[#849AAF]">
                 <input type="checkbox" checked={overwrite} onChange={(e) => setOverwrite(e.target.checked)} />
                 Overwrite
               </label>
               <button
                 type="submit"
                 disabled={!newName.trim() || mutating}
-                className="inline-flex h-8 items-center rounded-md bg-[#0D9488] px-3 text-xs font-semibold text-white hover:bg-[#0F766E] disabled:bg-[#CBD5E1]"
+                className="inline-flex h-8 items-center rounded-md bg-[#00A89A] px-3 text-xs font-semibold text-white hover:bg-[#00C9B7] disabled:bg-[#19374D]"
               >
                 Save
               </button>
@@ -297,21 +297,21 @@ export const TeachPoints: React.FC = () => {
           )}
 
           {positions.length === 0 ? (
-            <div className="flex flex-1 items-center justify-center rounded-lg border border-dashed border-[#E2E8F0] bg-[#FAFBFD] p-6 text-center text-xs text-[#64748B]">
+            <div className="flex flex-1 items-center justify-center rounded-lg border border-dashed border-[#25465D] bg-[#091827] p-6 text-center text-xs text-[#849AAF]">
               {loading ? 'Loading teach points...' : 'No saved positions yet. Click "+ Capture Current Position" above.'}
             </div>
           ) : (
             <div className="min-h-0 flex-1 overflow-auto">
               <table className="w-full text-left text-xs">
-                <thead className="sticky top-0 z-10 bg-white">
-                  <tr className="border-b border-[#E2E8F0] text-[#64748B]">
+                <thead className="sticky top-0 z-10 bg-[#0D2032]">
+                  <tr className="border-b border-[#25465D] text-[#849AAF]">
                     <th className="py-2 pr-3 font-semibold">Name</th>
                     <th className="py-2 pr-3 font-semibold">Driver</th>
                     <th className="py-2 pr-3 font-semibold">Joint Angles (°)</th>
                     <th className="py-2 text-right font-semibold">Actions</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-[#F1F5F9]">
+                <tbody className="divide-y divide-[#25465D]/60">
                   {positions.map((pos) => {
                     const key = `${pos.driver}:${pos.name}`;
                     const active = selected && `${selected.driver}:${selected.name}` === key;
@@ -320,13 +320,13 @@ export const TeachPoints: React.FC = () => {
                       <tr
                         key={key}
                         onClick={() => setSelectedKey(key)}
-                        className={`cursor-pointer transition-colors ${active ? 'bg-teal-50/70' : 'hover:bg-[#FAFBFD]'}`}
+                        className={`cursor-pointer transition-colors ${active ? 'bg-[#00C9B7]/12' : 'hover:bg-[#132B40]'}`}
                       >
-                        <td className="py-2.5 pr-3 font-bold text-[#0F172A]">{pos.name}</td>
+                        <td className="py-2.5 pr-3 font-bold text-[#F1F5F9]">{pos.name}</td>
                         <td className="py-2.5 pr-3">
                           <Pill tone={pos.driver === 'fairino' ? 'info' : 'muted'}>{pos.driver}</Pill>
                         </td>
-                        <td className="py-2.5 pr-3 font-mono text-[11px] tabular-nums text-[#475569]">
+                        <td className="py-2.5 pr-3 font-mono text-[11px] tabular-nums text-[#A5BACB]">
                           {pos.joints_deg.map((v) => v.toFixed(1)).join(', ')}
                         </td>
                         <td className="py-2.5 text-right">
@@ -340,7 +340,7 @@ export const TeachPoints: React.FC = () => {
                               }}
                               title="Update with current live pose"
                               aria-label={`Update ${pos.name}`}
-                              className="inline-flex h-7 w-7 items-center justify-center rounded-md border border-[#E2E8F0] bg-white text-[#475569] hover:bg-[#F8FAFC] hover:text-[#0D9488] disabled:cursor-not-allowed disabled:text-[#CBD5E1]"
+                              className="inline-flex h-7 w-7 items-center justify-center rounded-md border border-[#25465D] bg-[#0D2032] text-[#A5BACB] hover:bg-[#19374D] hover:text-[#00C9B7] disabled:cursor-not-allowed disabled:text-[#CBD5E1]"
                             >
                               <Pencil className="h-3.5 w-3.5" />
                             </button>
@@ -353,7 +353,7 @@ export const TeachPoints: React.FC = () => {
                               }}
                               title="Delete teach point"
                               aria-label={`Delete ${pos.name}`}
-                              className="inline-flex h-7 w-7 items-center justify-center rounded-md border border-[#E2E8F0] bg-white text-[#DC2626] hover:bg-red-50 disabled:cursor-not-allowed disabled:text-[#CBD5E1]"
+                              className="inline-flex h-7 w-7 items-center justify-center rounded-md border border-[#25465D] bg-[#0D2032] text-[#F87171] hover:bg-red-950/60 disabled:cursor-not-allowed disabled:text-[#CBD5E1]"
                             >
                               <Trash2 className="h-3.5 w-3.5" />
                             </button>
@@ -369,14 +369,14 @@ export const TeachPoints: React.FC = () => {
         </section>
 
         {/* Position Inspector */}
-        <section className="shrink-0 rounded-xl border border-[#E2E8F0] bg-white p-4 shadow-xs">
+        <section className="shrink-0 rounded-xl border border-[#25465D] bg-[#0D2032] p-4 shadow-xs">
           <div className="mb-4 flex items-center justify-between gap-2">
-            <h2 className="text-sm font-bold text-[#0F172A]">Position Inspector</h2>
+            <h2 className="text-sm font-bold text-[#F1F5F9]">Position Inspector</h2>
             {activeCmd && (
               <button
                 type="button"
                 onClick={() => void handleDecision('stop')}
-                className="inline-flex h-7 items-center gap-1 rounded-md border border-red-200 bg-red-50 px-2.5 text-xs font-semibold text-[#DC2626] hover:bg-red-100"
+                className="inline-flex h-7 items-center gap-1 rounded-md border border-red-500/45 bg-red-950/60 px-2.5 text-xs font-semibold text-[#F87171] hover:bg-red-900/45"
               >
                 <OctagonX className="h-3.5 w-3.5" />
                 Stop
@@ -385,7 +385,7 @@ export const TeachPoints: React.FC = () => {
           </div>
 
           {!selected ? (
-            <div className="rounded-lg border border-dashed border-[#E2E8F0] bg-[#FAFBFD] p-8 text-center text-xs text-[#64748B]">
+            <div className="rounded-lg border border-dashed border-[#25465D] bg-[#091827] p-8 text-center text-xs text-[#849AAF]">
               Select a teach point to preview it in 3D and move to it.
             </div>
           ) : (
@@ -393,7 +393,7 @@ export const TeachPoints: React.FC = () => {
               {/* Speed Slider + Move to Position CTA */}
               <div className="space-y-3">
                 <div>
-                  <span className="mb-1.5 block text-xs font-medium text-[#64748B]">Move Speed (≤ {maxSpeed}%)</span>
+                  <span className="mb-1.5 block text-xs font-medium text-[#849AAF]">Move Speed (≤ {maxSpeed}%)</span>
                   <div className="flex items-center gap-3">
                     <input
                       type="range"
@@ -403,7 +403,7 @@ export const TeachPoints: React.FC = () => {
                       value={Math.min(Number(replaySpeedPct) || 1, maxSpeed)}
                       onChange={(e) => setReplaySpeedPct(e.target.value)}
                       aria-label="Replay speed slider"
-                      className="h-2 flex-1 cursor-pointer accent-[#0D9488]"
+                      className="h-2 flex-1 cursor-pointer accent-[#00C9B7]"
                     />
                     <div className="flex items-center gap-1">
                       <input
@@ -413,9 +413,9 @@ export const TeachPoints: React.FC = () => {
                         value={replaySpeedPct}
                         onChange={(e) => setReplaySpeedPct(e.target.value)}
                         aria-label="Replay speed percent"
-                        className="h-8 w-14 rounded-lg border border-[#E2E8F0] bg-[#FAFBFD] px-2 text-center font-mono text-xs font-bold text-[#0F172A]"
+                        className="h-8 w-14 rounded-lg border border-[#25465D] bg-[#091827] px-2 text-center font-mono text-xs font-bold text-[#F1F5F9]"
                       />
-                      <span className="text-xs font-semibold text-[#64748B]">%</span>
+                      <span className="text-xs font-semibold text-[#849AAF]">%</span>
                     </div>
                   </div>
                 </div>
@@ -426,8 +426,8 @@ export const TeachPoints: React.FC = () => {
                   onClick={() => void handleRequestReplay()}
                   title={canRequestReplay ? `Move to "${selected.name}"` : MOVE_LOCK_TIP}
                   className={`inline-flex h-10 w-full items-center justify-center gap-1.5 rounded-lg text-xs font-semibold shadow-2xs ${canRequestReplay
-                    ? 'bg-[#0D9488] text-white hover:bg-[#0F766E]'
-                    : 'cursor-not-allowed border border-[#E2E8F0] bg-[#F8FAFC] text-[#94A3B8]'
+                    ? 'bg-[#00A89A] text-white hover:bg-[#00C9B7]'
+                    : 'cursor-not-allowed border border-[#25465D] bg-[#091827] text-[#94A3B8]'
                     }`}
                 >
                   {canRequestReplay ? <Play className="h-3.5 w-3.5" /> : <Lock className="h-3.5 w-3.5" />}
@@ -435,8 +435,8 @@ export const TeachPoints: React.FC = () => {
                 </button>
 
                 {activeCmd?.lifecycle_state === 'pending' && (
-                  <div className="flex items-center justify-between gap-2 rounded-lg border border-amber-200 bg-amber-50 p-2.5">
-                    <span className="font-medium text-[#92400E]">Awaiting approval</span>
+                  <div className="flex items-center justify-between gap-2 rounded-lg border border-amber-500/40 bg-amber-950/55 p-2.5">
+                    <span className="font-medium text-amber-200">Awaiting approval</span>
                     <div className="flex gap-1.5">
                       <button
                         type="button"
@@ -449,9 +449,9 @@ export const TeachPoints: React.FC = () => {
                       <button
                         type="button"
                         onClick={() => void handleDecision('reject')}
-                        className="inline-flex h-7 items-center gap-1 rounded-md border border-[#E2E8F0] bg-white px-2 text-xs text-[#0F172A]"
+                        className="inline-flex h-7 items-center gap-1 rounded-md border border-[#25465D] bg-[#0D2032] px-2 text-xs text-[#F1F5F9]"
                       >
-                        <XCircle className="h-3 w-3 text-[#DC2626]" />
+                        <XCircle className="h-3 w-3 text-[#F87171]" />
                         Reject
                       </button>
                     </div>
@@ -459,9 +459,9 @@ export const TeachPoints: React.FC = () => {
                 )}
 
                 {activeCmd && activeCmd.progress_pct !== null && activeCmd.lifecycle_state !== 'pending' && (
-                  <div className="h-1.5 w-full overflow-hidden rounded-full bg-[#E2E8F0]">
+                  <div className="h-1.5 w-full overflow-hidden rounded-full bg-[#173247]">
                     <div
-                      className="h-full rounded-full bg-[#0D9488] transition-[width] duration-100"
+                      className="h-full rounded-full bg-[#00A89A] transition-[width] duration-100"
                       style={{ width: `${Math.min(100, Math.max(0, activeCmd.progress_pct))}%` }}
                     />
                   </div>
@@ -470,8 +470,8 @@ export const TeachPoints: React.FC = () => {
                 {replayBlockReason && (
                   <div
                     className={`rounded-lg border px-3 py-2 text-[11px] font-medium ${!isMock && !provenanceOk
-                      ? 'border-red-200 bg-red-50 text-[#DC2626]'
-                      : 'border-amber-200 bg-amber-50 text-[#92400E]'
+                      ? 'border-red-500/45 bg-red-950/60 text-[#F87171]'
+                      : 'border-amber-500/40 bg-amber-950/55 text-amber-200'
                       }`}
                   >
                     {replayBlockReason}
@@ -481,12 +481,12 @@ export const TeachPoints: React.FC = () => {
 
               {/* Joint Angles 3x2 Grid */}
               <div>
-                <div className="mb-2 font-bold text-[#0F172A]">Joint Angles (°)</div>
+                <div className="mb-2 font-bold text-[#F1F5F9]">Joint Angles (°)</div>
                 <div className="grid grid-cols-3 gap-2">
                   {selected.joints_deg.map((deg, idx) => (
-                    <div key={idx} className="rounded-lg border border-[#E2E8F0] bg-[#FAFBFD] px-2.5 py-2 text-center">
-                      <div className="text-[10px] font-medium text-[#64748B]">J{idx + 1}</div>
-                      <div className="mt-0.5 font-mono text-xs font-bold tabular-nums text-[#0D9488]">{deg.toFixed(1)}°</div>
+                    <div key={idx} className="rounded-lg border border-[#25465D] bg-[#091827] px-2.5 py-2 text-center">
+                      <div className="text-[10px] font-medium text-[#849AAF]">J{idx + 1}</div>
+                      <div className="mt-0.5 font-mono text-xs font-bold tabular-nums text-[#00C9B7]">{deg.toFixed(1)}°</div>
                     </div>
                   ))}
                 </div>
@@ -494,20 +494,20 @@ export const TeachPoints: React.FC = () => {
 
               {/* TCP Pose 3x2 Grid */}
               <div>
-                <div className="mb-2 font-bold text-[#0F172A]">TCP Pose (mm / deg)</div>
+                <div className="mb-2 font-bold text-[#F1F5F9]">TCP Pose (mm / deg)</div>
                 {selected.tcp_mm_deg ? (
                   <div className="grid grid-cols-3 gap-2">
                     {['X', 'Y', 'Z', 'Rx', 'Ry', 'Rz'].map((axis, idx) => (
-                      <div key={axis} className="rounded-lg border border-[#E2E8F0] bg-[#FAFBFD] px-2.5 py-2 text-center">
-                        <div className="text-[10px] font-medium text-[#64748B]">{axis}</div>
-                        <div className="mt-0.5 font-mono text-xs font-bold tabular-nums text-[#0F172A]">
+                      <div key={axis} className="rounded-lg border border-[#25465D] bg-[#091827] px-2.5 py-2 text-center">
+                        <div className="text-[10px] font-medium text-[#849AAF]">{axis}</div>
+                        <div className="mt-0.5 font-mono text-xs font-bold tabular-nums text-[#F1F5F9]">
                           {selected.tcp_mm_deg?.[idx]?.toFixed(2) ?? '--'}
                         </div>
                       </div>
                     ))}
                   </div>
                 ) : (
-                  <p className="text-[#64748B]">TCP pose not captured with this point.</p>
+                  <p className="text-[#849AAF]">TCP pose not captured with this point.</p>
                 )}
               </div>
             </div>

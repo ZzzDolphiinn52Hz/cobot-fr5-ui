@@ -34,11 +34,11 @@ class SceneErrorBoundary extends Component<{ children: React.ReactNode }, ErrorB
   render() {
     if (this.state.hasError) {
       return (
-        <div className="flex h-full items-center justify-center rounded-lg border border-red-200 bg-red-50 p-6 text-center">
+        <div className="flex h-full items-center justify-center rounded-xl border border-red-500/40 bg-[#1B0E14] p-6 text-center">
           <div>
-            <AlertTriangle className="mx-auto mb-2 h-8 w-8 text-[#DC2626]" />
-            <p className="text-sm font-semibold text-[#0F172A]">3D WebGL Viewport Unavailable</p>
-            <p className="mt-1 text-xs text-[#64748B]">{this.state.message}</p>
+            <AlertTriangle className="mx-auto mb-2 h-8 w-8 text-[#F87171]" />
+            <p className="text-sm font-semibold text-[#F1F5F9]">3D WebGL Viewport Unavailable</p>
+            <p className="mt-1 text-xs text-[#A5BACB]">{this.state.message}</p>
           </div>
         </div>
       );
@@ -63,10 +63,10 @@ function PillBtn({
       type="button"
       title={title}
       onClick={onClick}
-      className={`inline-flex h-8 items-center gap-1.5 rounded-lg border px-2.5 text-xs font-semibold transition ${
+      className={`inline-flex h-8 items-center gap-1.5 rounded-lg border px-2.5 text-xs font-semibold transition-all ${
         active
-          ? 'border-[#0D9488] bg-teal-50 text-[#0D9488]'
-          : 'border-[#E2E8F0] bg-white text-[#0F172A] hover:bg-[#F8FAFC]'
+          ? 'border-[#00C9B7]/60 bg-[#00C9B7]/15 text-[#5EEAD4] shadow-[0_0_12px_rgba(0,201,183,0.2)]'
+          : 'border-[#25465D] bg-[#0B1C2C]/90 text-[#CBD5E1] hover:border-[#365C78] hover:bg-[#132B40] hover:text-[#F1F5F9]'
       }`}
     >
       {children}
@@ -86,8 +86,10 @@ export function RobotScene({
   ghostJointsDeg?: number[] | null;
 }) {
   const description = useRobotStore((s) => s.description);
+  const systemInfo = useRobotStore((s) => s.systemInfo);
   const connected = useRobotStore((s) => s.status.connected);
   const stale = useRobotStore((s) => s.status.stale);
+  const driver = useRobotStore((s) => s.status.driver);
   const hostFreshness = useRobotStore((s) => s.status.host_freshness);
   const backendReachable = useConnectionStore((s) => s.backendReachable);
   const wsState = useConnectionStore((s) => s.wsState);
@@ -122,21 +124,43 @@ export function RobotScene({
   const onLoadError = useCallback((msg: string) => setLoadError(msg), []);
 
   const poseVisible = backendReachable && connected && !stale && meshesLoaded && !loadError;
+  const isMock = driver === 'mock';
+  const liveUnlocked = !isMock && Boolean(systemInfo?.physical_motion_enabled && !systemInfo?.read_only);
+  const modeSummary = isMock ? 'Simulation' : liveUnlocked ? 'Live Hardware' : 'Read-Only Telemetry';
+  const dofCount = description?.joints?.length ?? 6;
+  const robotLabel = description?.robot_name
+    ? description.robot_name.toLowerCase().startsWith('fairino5')
+      ? 'FAIRINO FR5'
+      : description.robot_name.replace(/_/g, ' ').toUpperCase()
+    : 'FAIRINO FR5';
 
   return (
-    <div className="flex h-full flex-col rounded-xl border border-[#E2E8F0] bg-white p-4 shadow-xs">
-      {/* Clean 4-button Digital Twin Header matching reference mockups */}
-      <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-        <div className="flex items-center gap-2.5">
-          <h2 className="text-sm font-bold text-[#0F172A]">Digital Twin</h2>
+    <div className="ks-panel flex h-full flex-col p-3 2xl:p-3.5">
+      {/* Digital Twin Header */}
+      <div className="mb-2.5 flex items-center justify-between gap-2">
+        <div className="flex min-w-0 items-center gap-2.5">
+          <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-[#00C9B7]/35 bg-[#0A2233] text-[#00C9B7] shadow-[0_0_14px_rgba(0,201,183,0.2)]">
+            <BoxIcon className="h-4 w-4" />
+          </div>
+          <div className="min-w-0">
+            <div className="flex items-center gap-2.5">
+              <h2 className="font-brand whitespace-nowrap text-[16px] font-bold tracking-tight text-[#F1F5F9]">
+                Digital Twin
+              </h2>
+              <span className="hidden truncate text-[11px] font-medium text-[#849AAF] 2xl:inline">
+                Virtual Robot · {modeSummary} · URDF/FK
+              </span>
+            </div>
+          </div>
+
           {ghostJointsDeg && (
-            <span className="inline-flex items-center gap-2 rounded-full bg-teal-50 px-2.5 py-0.5 text-[11px] font-medium text-[#0D9488]">
+            <span className="inline-flex items-center gap-2 rounded-full border border-[#00C9B7]/40 bg-[#00C9B7]/10 px-2.5 py-0.5 text-[11px] font-medium text-[#5EEAD4]">
               <span className="inline-flex items-center gap-1">
-                <span className="h-2 w-2 rounded-full bg-[#0F172A]" />
+                <span className="h-2 w-2 rounded-full bg-[#DCE6F0]" />
                 Current
               </span>
               <span className="inline-flex items-center gap-1">
-                <span className="h-2 w-2 rounded-full bg-[#06B6D4]/55 ring-1 ring-[#06B6D4]" />
+                <span className="h-2 w-2 rounded-full bg-[#00C9B7]/70 ring-1 ring-[#3284FF]" />
                 Target
               </span>
             </span>
@@ -145,11 +169,11 @@ export function RobotScene({
 
         <div className="relative flex items-center gap-1.5">
           <PillBtn title="Fit Robot" onClick={() => triggerCamera('fit')}>
-            <Crosshair className="h-3.5 w-3.5" />
+            <Crosshair className="h-3.5 w-3.5 text-[#00C9B7]" />
             <span>Fit</span>
           </PillBtn>
           <PillBtn title="Reset Camera" onClick={() => triggerCamera('reset')}>
-            <RotateCcw className="h-3.5 w-3.5" />
+            <RotateCcw className="h-3.5 w-3.5 text-[#A5BACB]" />
             <span>Reset</span>
           </PillBtn>
           <PillBtn title="Camera & Overlays" onClick={() => setMenuOpen((o) => !o)} active={menuOpen}>
@@ -165,8 +189,10 @@ export function RobotScene({
           </PillBtn>
 
           {menuOpen && (
-            <div className="absolute right-0 top-10 z-30 w-60 rounded-xl border border-[#E2E8F0] bg-white p-2.5 shadow-lg">
-              <p className="px-2 pb-1 text-[10px] font-semibold uppercase tracking-wide text-[#94A3B8]">Camera Preset</p>
+            <div className="absolute right-0 top-10 z-30 w-64 rounded-xl border border-[#365C78]/80 bg-[#0A1B2B]/98 p-2.5 shadow-2xl">
+              <p className="px-2 pb-1 text-[10px] font-semibold uppercase tracking-wider text-[#849AAF]">
+                Camera Preset
+              </p>
               <div className="mb-2 grid grid-cols-4 gap-1 px-1">
                 {(
                   [
@@ -183,14 +209,14 @@ export function RobotScene({
                       triggerCamera('preset', preset);
                       setMenuOpen(false);
                     }}
-                    className="rounded-md border border-[#E2E8F0] bg-[#F8FAFC] py-1 text-[11px] font-semibold text-[#0F172A] hover:border-[#0D9488] hover:text-[#0D9488]"
+                    className="rounded-md border border-[#25465D] bg-[#0D2032] py-1 text-[11px] font-semibold text-[#E2E8F0] transition-colors hover:border-[#00C9B7] hover:bg-[#132B40] hover:text-[#5EEAD4]"
                   >
                     {label}
                   </button>
                 ))}
               </div>
 
-              <p className="border-t border-[#F1F5F9] px-2 pt-2 text-[10px] font-semibold uppercase tracking-wide text-[#94A3B8]">
+              <p className="border-t border-[#25465D]/70 px-2 pt-2 text-[10px] font-semibold uppercase tracking-wider text-[#849AAF]">
                 Overlays
               </p>
               {(
@@ -204,16 +230,24 @@ export function RobotScene({
                   ['smoothMotion', 'Smooth Motion', smoothMotion],
                 ] as const
               ).map(([pref, label, val]) => (
-                <label key={pref} className="flex cursor-pointer items-center justify-between rounded px-2 py-1 text-xs text-[#0F172A] hover:bg-[#F8FAFC]">
+                <label
+                  key={pref}
+                  className="flex cursor-pointer items-center justify-between rounded-md px-2 py-1 text-xs text-[#E2E8F0] hover:bg-[#132B40]"
+                >
                   <span>{label}</span>
-                  <input type="checkbox" checked={val} onChange={() => togglePref(pref)} />
+                  <input
+                    type="checkbox"
+                    checked={val}
+                    onChange={() => togglePref(pref)}
+                    className="h-3.5 w-3.5 accent-[#00C9B7]"
+                  />
                 </label>
               ))}
 
               <button
                 type="button"
                 onClick={clearTrail}
-                className="mt-1.5 flex w-full items-center justify-center gap-1.5 rounded-md border border-[#E2E8F0] py-1 text-xs font-semibold text-[#64748B] hover:bg-[#F8FAFC] hover:text-[#0F172A]"
+                className="mt-1.5 flex w-full items-center justify-center gap-1.5 rounded-md border border-[#25465D] bg-[#0D2032] py-1.5 text-xs font-semibold text-[#A5BACB] transition-colors hover:border-[#365C78] hover:bg-[#132B40] hover:text-[#F1F5F9]"
               >
                 <Trash2 className="h-3 w-3" />
                 Clear Trail
@@ -223,25 +257,54 @@ export function RobotScene({
         </div>
       </div>
 
-      {/* Rounded 3D Canvas */}
-      <div className={`relative w-full flex-1 overflow-hidden rounded-xl bg-[#EEF2F6] ${minHeightClass}`}>
+      {/* Deep Ocean Spatial 3D Canvas */}
+      <div
+        className={`relative w-full flex-1 overflow-hidden rounded-xl border border-[#25465D]/70 bg-[#0B1523] shadow-inner ${minHeightClass}`}
+      >
+        {/* Subtle peripheral atmospheric digital wave motif (purely decorative, non-interactive) */}
+        <svg
+          aria-hidden="true"
+          viewBox="0 0 600 180"
+          fill="none"
+          preserveAspectRatio="none"
+          className="pointer-events-none absolute inset-x-0 top-0 z-[2] h-32 w-full select-none opacity-40"
+        >
+          <defs>
+            <linearGradient id="dt-wave" x1="0" y1="0" x2="600" y2="0" gradientUnits="userSpaceOnUse">
+              <stop offset="0%" stopColor="#3284FF" stopOpacity="0.45" />
+              <stop offset="45%" stopColor="#00C9B7" stopOpacity="0.35" />
+              <stop offset="100%" stopColor="#0B1523" stopOpacity="0" />
+            </linearGradient>
+          </defs>
+          <path d="M0 110 C120 40, 220 140, 360 72 C450 30, 520 65, 600 45" stroke="url(#dt-wave)" strokeWidth="1.2" />
+          <path d="M0 126 C130 56, 230 150, 370 84 C460 44, 530 78, 600 58" stroke="url(#dt-wave)" strokeWidth="0.9" strokeDasharray="3 5" />
+          <path d="M0 94 C110 28, 210 128, 350 60 C440 20, 515 54, 600 34" stroke="url(#dt-wave)" strokeWidth="0.8" strokeOpacity="0.55" />
+        </svg>
+
+        {/* Subtle atmospheric spotlight + corner radial vignette framing the 3D robot */}
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0 z-[2] bg-[radial-gradient(circle_at_50%_58%,rgba(0,201,183,0.08)_0%,rgba(50,132,255,0.04)_34%,transparent_58%,rgba(5,12,22,0.52)_100%)]"
+        />
+
         {errorAlert && (
           <div
             role="alert"
-            className="pointer-events-auto absolute left-3 right-3 top-3 z-30 flex items-start gap-2.5 rounded-xl border border-red-200/90 bg-red-50/95 px-3.5 py-2.5 text-xs font-medium text-[#B91C1C] shadow-md backdrop-blur-sm"
+            className="pointer-events-auto absolute left-3 right-3 top-3 z-30 flex items-start gap-2.5 rounded-xl border border-red-500/55 bg-[#2A0E16]/95 px-3.5 py-2.5 text-xs font-medium text-red-100 shadow-lg backdrop-blur-sm"
           >
-            <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-[#DC2626]" />
+            <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-[#F87171]" />
             <span className="min-w-0 flex-1 break-words leading-relaxed">{errorAlert.message}</span>
             <button
               type="button"
               onClick={clearErrorAlert}
               aria-label="Dismiss error alert"
-              className="rounded-md p-0.5 text-[#DC2626]/70 transition-colors hover:bg-red-100 hover:text-[#B91C1C]"
+              className="rounded-md p-0.5 text-red-300/80 transition-colors hover:bg-red-500/20 hover:text-red-100"
             >
               <X className="h-3.5 w-3.5" />
             </button>
           </div>
         )}
+
         <div className="absolute inset-0">
           <SceneErrorBoundary>
             <Canvas
@@ -250,17 +313,18 @@ export function RobotScene({
               dpr={[1, 2]}
               gl={{ antialias: true, powerPreference: 'high-performance' }}
               onCreated={({ gl }) => {
-                gl.setClearColor('#EEF2F6');
+                gl.setClearColor('#0B1523');
                 gl.domElement.addEventListener('webglcontextlost', (e) => {
                   e.preventDefault();
                   setLoadError('WebGL context lost. Reload page to restore 3D viewport.');
                 });
               }}
             >
-              <ambientLight intensity={0.78} />
-              <hemisphereLight args={['#FFFFFF', '#CBD5E1', 0.65]} />
-              <directionalLight position={[3, 4, 3]} intensity={0.95} />
-              <directionalLight position={[-3, 2, -2]} intensity={0.42} />
+              <ambientLight intensity={0.48} />
+              <hemisphereLight args={['#DCEEFF', '#0A1A2B', 0.78]} />
+              <directionalLight position={[3.2, 4.2, 3.0]} intensity={1.35} color="#F8FBFF" />
+              <directionalLight position={[-3.5, 2.2, 1.5]} intensity={0.62} color="#3284FF" />
+              <directionalLight position={[1.8, 1.4, -3.2]} intensity={0.55} color="#00C9B7" />
 
               {description && (
                 <RobotModel
@@ -276,11 +340,29 @@ export function RobotScene({
           </SceneErrorBoundary>
         </div>
 
+        {/* Bottom-left grounded robot identity overlay (derived only from real robot description/driver) */}
+        {poseVisible && (
+          <div className="pointer-events-none absolute bottom-3 left-3 z-[3] flex items-center gap-2.5 rounded-xl border border-[#365C78]/85 bg-[#071422]/90 px-3 py-2 shadow-lg backdrop-blur-sm">
+            <span
+              aria-hidden="true"
+              className="h-7 w-1 rounded-full bg-gradient-to-b from-[#00C9B7] to-[#3284FF]"
+            />
+            <div>
+              <div className="font-brand text-xs font-bold tracking-tight text-[#F1F5F9]">
+                {robotLabel} · Digital Twin
+              </div>
+              <div className="telekin-data text-[10px] text-[#A5BACB]">
+                {modeSummary} · {dofCount} DOF · Cobot
+              </div>
+            </div>
+          </div>
+        )}
+
         {!poseVisible && (
-          <div className="absolute inset-0 z-10 flex items-center justify-center bg-[#F4F7FB]/90 p-6 backdrop-blur-[1px]">
-            <div className="w-full max-w-sm rounded-xl border border-[#E2E8F0] bg-white p-6 text-center shadow-sm">
-              <BoxIcon className="mx-auto mb-3 h-10 w-10 text-[#0D9488]" />
-              <h3 className="text-sm font-bold text-[#0F172A]">
+          <div className="absolute inset-0 z-10 flex items-center justify-center bg-[#071320]/88 p-6 backdrop-blur-[1px]">
+            <div className="ks-panel w-full max-w-sm p-6 text-center">
+              <BoxIcon className="mx-auto mb-3 h-10 w-10 text-[#00C9B7]" />
+              <h3 className="font-brand text-sm font-bold text-[#F1F5F9]">
                 {loadError
                   ? '3D Asset Error'
                   : !backendReachable
@@ -293,7 +375,7 @@ export function RobotScene({
                           ? 'Loading 3D URDF Assets…'
                           : 'Waiting for Live Telemetry'}
               </h3>
-              <p className="mt-1 text-xs text-[#64748B]">
+              <p className="mt-1.5 text-xs text-[#A5BACB]">
                 {loadError
                   ? loadError
                   : !backendReachable
@@ -311,7 +393,7 @@ export function RobotScene({
                   type="button"
                   disabled={connectBusy}
                   onClick={onConnect}
-                  className="mt-4 inline-flex items-center gap-1.5 rounded-lg bg-[#0D9488] px-4 py-2 text-xs font-semibold text-white hover:bg-[#0F766E] disabled:opacity-50"
+                  className="ks-btn-primary mt-4 inline-flex items-center gap-1.5 rounded-lg px-4 py-2 text-xs font-semibold disabled:opacity-50"
                 >
                   <Power className="h-3.5 w-3.5" />
                   <span>{connectBusy ? 'Connecting…' : 'Connect'}</span>

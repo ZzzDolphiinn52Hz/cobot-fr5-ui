@@ -495,19 +495,19 @@ export const AIMCP: React.FC = () => {
   const toolList = aiCfg?.tools ?? [];
 
   return (
-    <div className="flex h-full min-h-[560px] flex-col rounded-xl border border-[#E2E8F0] bg-white shadow-xs">
+    <div className="flex h-full min-h-[560px] flex-col rounded-xl border border-[#25465D] bg-[#0D2032] shadow-xs">
       {/* Chat Header */}
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#E2E8F0] px-4 py-3">
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#25465D] px-4 py-3">
         <div className="flex items-center gap-2.5">
           <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#06B6D4] text-white shadow-xs">
             <Sparkles className="h-4 w-4" />
           </div>
           <div>
             <div className="flex items-center gap-2">
-              <h2 className="text-sm font-bold text-[#0F172A]">
+              <h2 className="text-sm font-bold text-[#F1F5F9]">
                 TeleKin AI / MCP Copilot
               </h2>
-              <span className="hidden items-center gap-1 rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] font-semibold text-emerald-700 sm:inline-flex">
+              <span className="hidden items-center gap-1 rounded-full bg-emerald-950/60 px-2 py-0.5 text-[10px] font-semibold text-emerald-300 sm:inline-flex">
                 <ShieldCheck className="h-3 w-3" />
                 Human-in-the-loop
               </span>
@@ -523,7 +523,7 @@ export const AIMCP: React.FC = () => {
               setExecFeedback(null);
               setMessages((prev) => prev.slice(0, 1));
             }}
-            className="rounded-lg border border-[#E2E8F0] bg-white px-2.5 py-1.5 text-xs font-semibold text-[#475569] hover:bg-[#F8FAFC]"
+            className="rounded-lg border border-[#25465D] bg-[#0D2032] px-2.5 py-1.5 text-xs font-semibold text-[#A5BACB] hover:bg-[#19374D]"
           >
             Clear Chat
           </button>
@@ -540,14 +540,14 @@ export const AIMCP: React.FC = () => {
       </div>
 
       {/* Quick prompts */}
-      <div className="flex flex-wrap gap-1.5 border-b border-[#F1F5F9] bg-[#FAFBFD] px-4 py-2">
+      <div className="flex flex-wrap gap-1.5 border-b border-[#25465D]/60 bg-[#091827] px-4 py-2">
         {QUICK_PROMPTS.map((q) => (
           <button
             key={q}
             type="button"
             disabled={chatMutation.isPending}
             onClick={() => handleSend(q)}
-            className="rounded-full border border-[#E2E8F0] bg-white px-2.5 py-1 text-[11px] font-semibold text-[#334155] hover:border-[#0D9488] hover:text-[#0D9488] disabled:opacity-45"
+            className="rounded-full border border-[#25465D] bg-[#0D2032] px-2.5 py-1 text-[11px] font-semibold text-[#CBD5E1] hover:border-[#0D9488] hover:text-[#00C9B7] disabled:opacity-45"
           >
             {q}
           </button>
@@ -556,21 +556,21 @@ export const AIMCP: React.FC = () => {
 
       {/* 3D Simulation live status strip */}
       {(simRunning || simStatusText) && (
-        <div className="mx-4 mt-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-teal-200 bg-teal-50 px-3.5 py-2 text-xs">
-          <div className="flex items-center gap-2 font-semibold text-[#0D9488]">
+        <div className="mx-4 mt-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#00C9B7]/40 bg-[#00C9B7]/12 px-3.5 py-2 text-xs">
+          <div className="flex items-center gap-2 font-semibold text-[#00C9B7]">
             <Eye className={`h-4 w-4 ${simRunning ? "animate-pulse" : ""}`} />
             <span>{simStatusText}</span>
           </div>
           <div className="flex items-center gap-2">
             {simGripperPct !== null && (
-              <span className="rounded-full border border-teal-300 bg-white px-2 py-0.5 text-[11px] font-bold text-[#0F172A]">
+              <span className="rounded-full border border-[#00C9B7]/50 bg-[#0D2032] px-2 py-0.5 text-[11px] font-bold text-[#F1F5F9]">
                 Gripper: {formatGripperLabel(simGripperPct)}
               </span>
             )}
             <button
               type="button"
               onClick={stopSimulation}
-              className="rounded-md border border-slate-300 bg-white px-2 py-0.5 text-[11px] font-semibold text-[#475569] hover:bg-slate-50"
+              className="rounded-md border border-[#365C78] bg-[#0D2032] px-2 py-0.5 text-[11px] font-semibold text-[#A5BACB] hover:bg-[#091827]"
             >
               {simRunning ? "Stop Sim" : "Clear"}
             </button>
@@ -582,10 +582,10 @@ export const AIMCP: React.FC = () => {
       {(execFeedback || (runner && runner.running)) && (
         <div
           className={`mx-4 mt-3 flex items-center justify-between rounded-lg border px-3 py-2 text-xs font-semibold ${runner?.running
-            ? "border-emerald-200 bg-emerald-50 text-emerald-800"
+            ? "border-emerald-500/40 bg-emerald-950/60 text-emerald-200"
             : execFeedback?.ok
-              ? "border-teal-200 bg-teal-50 text-[#0D9488]"
-              : "border-rose-200 bg-rose-50 text-rose-700"
+              ? "border-[#00C9B7]/40 bg-[#00C9B7]/12 text-[#00C9B7]"
+              : "border-rose-500/45 bg-rose-950/60 text-rose-300"
             }`}
         >
           <span>{runner?.running ? runner.message : execFeedback?.text}</span>
@@ -600,7 +600,7 @@ export const AIMCP: React.FC = () => {
             className={`flex gap-3 ${msg.role === "user" ? "justify-end" : "justify-start"}`}
           >
             {msg.role === "assistant" && (
-              <div className="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-teal-100 text-[#0D9488]">
+              <div className="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-[#00C9B7]/20 text-[#00C9B7]">
                 <Bot className="h-4 w-4" />
               </div>
             )}
@@ -610,10 +610,10 @@ export const AIMCP: React.FC = () => {
             >
               <div
                 className={`whitespace-pre-wrap rounded-2xl px-4 py-2.5 text-xs leading-relaxed ${msg.role === "user"
-                  ? "bg-[#0D9488] text-white"
+                  ? "bg-[#00A89A] text-white"
                   : msg.error
-                    ? "border border-rose-200 bg-rose-50 text-rose-800"
-                    : "border border-[#E2E8F0] bg-[#F8FAFC] text-[#0F172A]"
+                    ? "border border-rose-500/45 bg-rose-950/60 text-rose-200"
+                    : "border border-[#25465D] bg-[#091827] text-[#F1F5F9]"
                   }`}
               >
                 {msg.content}
@@ -625,9 +625,9 @@ export const AIMCP: React.FC = () => {
                   {msg.toolCalls.map((tc, i) => (
                     <span
                       key={`${msg.id}_tc_${i}`}
-                      className="inline-flex items-center gap-1 rounded-md border border-[#E2E8F0] bg-white px-2 py-0.5 font-mono text-[10px] text-[#64748B]"
+                      className="inline-flex items-center gap-1 rounded-md border border-[#25465D] bg-[#0D2032] px-2 py-0.5 font-mono text-[10px] text-[#849AAF]"
                     >
-                      <Wrench className="h-2.5 w-2.5 text-[#0D9488]" />
+                      <Wrench className="h-2.5 w-2.5 text-[#00C9B7]" />
                       {tc.tool}
                     </span>
                   ))}
@@ -636,48 +636,48 @@ export const AIMCP: React.FC = () => {
 
               {/* Proposed Action Plan Card (Simulate 3D + Approve & Run) */}
               {msg.proposedPlan && (
-                <div className="space-y-2.5 rounded-xl border border-teal-200 bg-white p-3.5 shadow-xs">
+                <div className="space-y-2.5 rounded-xl border border-[#00C9B7]/40 bg-[#0D2032] p-3.5 shadow-xs">
                   <div className="flex items-center justify-between gap-2">
                     <div>
-                      <div className="text-xs font-bold text-[#0F172A]">
+                      <div className="text-xs font-bold text-[#F1F5F9]">
                         Proposed Plan: {msg.proposedPlan.name}
                       </div>
-                      <div className="text-[11px] text-[#64748B]">
+                      <div className="text-[11px] text-[#849AAF]">
                         {msg.proposedPlan.summary}
                       </div>
                     </div>
-                    <span className="rounded-full bg-teal-50 px-2 py-0.5 text-[10px] font-bold text-[#0D9488]">
+                    <span className="rounded-full bg-[#00C9B7]/12 px-2 py-0.5 text-[10px] font-bold text-[#00C9B7]">
                       {msg.proposedPlan.steps.length} steps ·{" "}
                       {msg.proposedPlan.loop_count || "∞"} vòng
                     </span>
                   </div>
 
-                  <div className="space-y-1 rounded-lg bg-[#F8FAFC] p-2 text-[11px]">
+                  <div className="space-y-1 rounded-lg bg-[#091827] p-2 text-[11px]">
                     {msg.proposedPlan.steps.map((st, idx) => (
                       <div
                         key={`${msg.id}_st_${idx}`}
-                        className="flex items-center justify-between text-[#334155]"
+                        className="flex items-center justify-between text-[#CBD5E1]"
                       >
                         <span>
-                          <strong className="text-[#0D9488]">{idx + 1}.</strong>{" "}
-                          <span className="font-semibold uppercase text-[10px] text-[#64748B]">
+                          <strong className="text-[#00C9B7]">{idx + 1}.</strong>{" "}
+                          <span className="font-semibold uppercase text-[10px] text-[#849AAF]">
                             {st.type}
                           </span>{" "}
                           — {st.label}
                         </span>
                         {st.type === "move_j" && (
-                          <span className="text-[#64748B]">
+                          <span className="text-[#849AAF]">
                             {st.joints_deg?.join(", ")}° · {st.speed_pct}%
                           </span>
                         )}
                         {st.type === "gripper" && (
-                          <span className="text-[#64748B]">
+                          <span className="text-[#849AAF]">
                             ID {st.gripper_index} · Vị trí {st.gripper_pos_pct}%
                             · Lực {st.gripper_force_pct}%
                           </span>
                         )}
                         {st.type === "wait" && (
-                          <span className="text-[#64748B]">{st.wait_sec}s</span>
+                          <span className="text-[#849AAF]">{st.wait_sec}s</span>
                         )}
                       </div>
                     ))}
@@ -687,7 +687,7 @@ export const AIMCP: React.FC = () => {
                     <button
                       type="button"
                       onClick={() => startSimulation(msg.proposedPlan!.steps)}
-                      className="inline-flex items-center gap-1.5 rounded-lg border border-[#0D9488] bg-teal-50 px-3 py-1.5 text-xs font-bold text-[#0D9488] hover:bg-teal-100"
+                      className="inline-flex items-center gap-1.5 rounded-lg border border-[#0D9488] bg-[#00C9B7]/12 px-3 py-1.5 text-xs font-bold text-[#00C9B7] hover:bg-[#00C9B7]/20"
                     >
                       <Eye className="h-3.5 w-3.5" />
                       Simulate 3D
@@ -715,7 +715,7 @@ export const AIMCP: React.FC = () => {
             </div>
 
             {msg.role === "user" && (
-              <div className="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-slate-200 text-[#0F172A]">
+              <div className="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-slate-200 text-[#F1F5F9]">
                 <User className="h-4 w-4" />
               </div>
             )}
@@ -723,8 +723,8 @@ export const AIMCP: React.FC = () => {
         ))}
 
         {chatMutation.isPending && (
-          <div className="flex items-center gap-2 text-xs text-[#64748B]">
-            <Bot className="h-4 w-4 animate-pulse text-[#0D9488]" />
+          <div className="flex items-center gap-2 text-xs text-[#849AAF]">
+            <Bot className="h-4 w-4 animate-pulse text-[#00C9B7]" />
             <span>AI đang phân tích &amp; gọi MCP tools...</span>
           </div>
         )}
@@ -732,14 +732,14 @@ export const AIMCP: React.FC = () => {
       </div>
 
       {/* Codex / Claude Code Style Integrated Composer + Upward Popovers */}
-      <div className="relative border-t border-[#E2E8F0] bg-[#FAFBFD] p-3">
+      <div className="relative border-t border-[#25465D] bg-[#091827] p-3">
         {/* Popover 1: AI Provider & API Key Setup */}
         {activeDrawer === "provider" && (
-          <div className="absolute bottom-full left-3 right-3 z-20 mb-2 max-h-[420px] overflow-y-auto rounded-xl border border-[#CBD5E1] bg-white p-4 shadow-lg">
+          <div className="absolute bottom-full left-3 right-3 z-20 mb-2 max-h-[420px] overflow-y-auto rounded-xl border border-[#365C78] bg-[#0D2032] p-4 shadow-lg">
             <div className="mb-3 flex items-center justify-between">
               <div className="flex items-center gap-2">
-                <Settings2 className="h-4 w-4 text-[#0D9488]" />
-                <span className="text-xs font-bold text-[#0F172A]">
+                <Settings2 className="h-4 w-4 text-[#00C9B7]" />
+                <span className="text-xs font-bold text-[#F1F5F9]">
                   AI Provider &amp; API Key Setup
                 </span>
               </div>
@@ -747,7 +747,7 @@ export const AIMCP: React.FC = () => {
                 type="button"
                 aria-label="Close AI setup"
                 onClick={() => setActiveDrawer(null)}
-                className="rounded-md p-1 text-[#64748B] hover:bg-[#F1F5F9] hover:text-[#0F172A]"
+                className="rounded-md p-1 text-[#849AAF] hover:bg-[#19374D] hover:text-[#F1F5F9]"
               >
                 <X className="h-4 w-4" />
               </button>
@@ -771,8 +771,8 @@ export const AIMCP: React.FC = () => {
                     disabled={configBusy}
                     aria-pressed={provider === opt.id}
                     className={`rounded-lg border px-2 py-2 text-[11px] font-bold transition-colors ${provider === opt.id
-                      ? "border-[#0D9488] bg-[#0D9488] text-white"
-                      : "border-[#E2E8F0] bg-white text-[#475569] hover:bg-[#F8FAFC]"
+                      ? "border-[#0D9488] bg-[#00A89A] text-white"
+                      : "border-[#25465D] bg-[#0D2032] text-[#A5BACB] hover:bg-[#19374D]"
                       }`}
                   >
                     {opt.label}
@@ -784,7 +784,7 @@ export const AIMCP: React.FC = () => {
                 <>
                   <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
                     <label className="space-y-1">
-                      <span className="font-semibold text-[#475569]">
+                      <span className="font-semibold text-[#A5BACB]">
                         Model
                       </span>
                       <input
@@ -792,12 +792,12 @@ export const AIMCP: React.FC = () => {
                         disabled={configBusy}
                         value={model}
                         onChange={(e) => setModel(e.target.value)}
-                        className="w-full rounded-lg border border-[#CBD5E1] px-2.5 py-1.5 text-xs font-medium text-[#0F172A] focus:border-[#0D9488] focus:outline-none"
+                        className="w-full rounded-lg border border-[#365C78] bg-[#091827] px-2.5 py-1.5 text-xs font-medium text-[#F1F5F9] placeholder:text-[#849AAF] focus:border-[#00C9B7] focus:outline-none"
                       />
                     </label>
                     {(isDevmate || provider === "openai_compatible") && (
                       <label className="space-y-1">
-                        <span className="font-semibold text-[#475569]">
+                        <span className="font-semibold text-[#A5BACB]">
                           Base URL
                         </span>
                         <input
@@ -810,7 +810,7 @@ export const AIMCP: React.FC = () => {
                               ? "https://devmate.bosch.com/api/v3"
                               : "http://localhost:11434/v1"
                           }
-                          className="w-full rounded-lg border border-[#CBD5E1] px-2.5 py-1.5 text-xs font-medium text-[#0F172A] focus:border-[#0D9488] focus:outline-none"
+                          className="w-full rounded-lg border border-[#365C78] bg-[#091827] px-2.5 py-1.5 text-xs font-medium text-[#F1F5F9] placeholder:text-[#849AAF] focus:border-[#00C9B7] focus:outline-none"
                         />
                       </label>
                     )}
@@ -819,7 +819,7 @@ export const AIMCP: React.FC = () => {
                   {isDevmate && (
                     <div className="space-y-2.5">
                       <label className="block space-y-1">
-                        <span className="font-semibold text-[#475569]">
+                        <span className="font-semibold text-[#A5BACB]">
                           Corporate proxy URL
                         </span>
                         <input
@@ -828,16 +828,16 @@ export const AIMCP: React.FC = () => {
                           value={proxyUrl}
                           onChange={(e) => setProxyUrl(e.target.value)}
                           placeholder="Optional HTTP or HTTPS proxy URL"
-                          className="w-full rounded-lg border border-[#CBD5E1] px-2.5 py-1.5 text-xs focus:border-[#0D9488] focus:outline-none"
+                          className="w-full rounded-lg border border-[#365C78] bg-[#091827] px-2.5 py-1.5 text-xs text-[#F1F5F9] placeholder:text-[#849AAF] focus:border-[#00C9B7] focus:outline-none"
                         />
                       </label>
-                      <label className="flex items-center gap-2 font-semibold text-[#475569]">
+                      <label className="flex items-center gap-2 font-semibold text-[#A5BACB]">
                         <input
                           type="checkbox"
                           checked={useOsTrust}
                           disabled={configBusy}
                           onChange={(e) => setUseOsTrust(e.target.checked)}
-                          className="accent-[#0D9488]"
+                          className="accent-[#00C9B7]"
                         />
                         Use OS certificate trust
                       </label>
@@ -846,7 +846,7 @@ export const AIMCP: React.FC = () => {
 
                   <label className="block space-y-1">
                     <div className="flex items-center justify-between">
-                      <span className="font-semibold text-[#475569]">
+                      <span className="font-semibold text-[#A5BACB]">
                         {isDevmate ? "Personal Access Token" : "API Key"}
                         {hasSavedKey ? " (saved)" : ""}
                       </span>
@@ -855,7 +855,7 @@ export const AIMCP: React.FC = () => {
                           href="https://aistudio.google.com/apikey"
                           target="_blank"
                           rel="noreferrer"
-                          className="font-semibold text-[#0D9488] hover:underline"
+                          className="font-semibold text-[#00C9B7] hover:underline"
                         >
                           Lấy key miễn phí →
                         </a>
@@ -876,14 +876,14 @@ export const AIMCP: React.FC = () => {
                               ? "Gemini API Key"
                               : "Optional for Ollama local"
                       }
-                      className="w-full rounded-lg border border-[#CBD5E1] px-2.5 py-1.5 text-xs text-[#0F172A] focus:border-[#0D9488] focus:outline-none"
+                      className="w-full rounded-lg border border-[#365C78] bg-[#091827] px-2.5 py-1.5 text-xs text-[#F1F5F9] placeholder:text-[#849AAF] focus:border-[#00C9B7] focus:outline-none"
                     />
                   </label>
                 </>
               )}
 
               <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
-                <span className="text-[11px] text-[#64748B]">
+                <span className="text-[11px] text-[#849AAF]">
                   Lưu tại <code>config/ai_settings.local.yaml</code> (đã
                   gitignore).
                 </span>
@@ -893,7 +893,7 @@ export const AIMCP: React.FC = () => {
                       type="button"
                       disabled={configDirty || !hasSavedKey || configBusy}
                       onClick={() => testConnectionMutation.mutate()}
-                      className="rounded-lg border border-[#0D9488] px-3 py-1.5 text-xs font-bold text-[#0D9488] disabled:opacity-50"
+                      className="rounded-lg border border-[#0D9488] px-3 py-1.5 text-xs font-bold text-[#00C9B7] disabled:opacity-50"
                     >
                       {testConnectionMutation.isPending
                         ? "Testing..."
@@ -904,7 +904,7 @@ export const AIMCP: React.FC = () => {
                     type="button"
                     disabled={configBusy}
                     onClick={() => saveConfigMutation.mutate()}
-                    className="rounded-lg bg-[#0D9488] px-3.5 py-1.5 text-xs font-bold text-white hover:bg-[#0F766E] disabled:opacity-50"
+                    className="rounded-lg bg-[#00A89A] px-3.5 py-1.5 text-xs font-bold text-white hover:bg-[#00C9B7] disabled:opacity-50"
                   >
                     {saveConfigMutation.isPending
                       ? "Đang lưu..."
@@ -914,14 +914,14 @@ export const AIMCP: React.FC = () => {
               </div>
 
               {isDevmate && configDirty && (
-                <p className="text-[11px] text-[#64748B]">
+                <p className="text-[11px] text-[#849AAF]">
                   Save Config to test these settings.
                 </p>
               )}
               {connection && (
                 <div
                   role="status"
-                  className="rounded-lg border border-[#E2E8F0] px-2.5 py-1.5 text-[11px] text-[#475569]"
+                  className="rounded-lg border border-[#25465D] px-2.5 py-1.5 text-[11px] text-[#A5BACB]"
                 >
                   <p>{connection.message}</p>
                   {connection.tool_message && <p>{connection.tool_message}</p>}
@@ -931,8 +931,8 @@ export const AIMCP: React.FC = () => {
               {configMsg && (
                 <div
                   className={`rounded-lg border px-2.5 py-1.5 text-[11px] font-medium ${configMsg.ok
-                    ? "border-emerald-200 bg-emerald-50 text-emerald-800"
-                    : "border-rose-200 bg-rose-50 text-rose-700"
+                    ? "border-emerald-500/40 bg-emerald-950/60 text-emerald-200"
+                    : "border-rose-500/45 bg-rose-950/60 text-rose-300"
                     }`}
                 >
                   {configMsg.text}
@@ -944,11 +944,11 @@ export const AIMCP: React.FC = () => {
 
         {/* Popover 2: MCP Tools Connected */}
         {activeDrawer === "mcp" && (
-          <div className="absolute bottom-full left-3 right-3 z-20 mb-2 rounded-xl border border-[#CBD5E1] bg-white p-4 shadow-lg">
+          <div className="absolute bottom-full left-3 right-3 z-20 mb-2 rounded-xl border border-[#365C78] bg-[#0D2032] p-4 shadow-lg">
             <div className="mb-2.5 flex items-center justify-between">
               <div className="flex items-center gap-2">
-                <Cpu className="h-4 w-4 text-[#0D9488]" />
-                <span className="text-xs font-bold text-[#0F172A]">
+                <Cpu className="h-4 w-4 text-[#00C9B7]" />
+                <span className="text-xs font-bold text-[#F1F5F9]">
                   MCP Tools Connected ({toolList.length})
                 </span>
               </div>
@@ -956,7 +956,7 @@ export const AIMCP: React.FC = () => {
                 type="button"
                 aria-label="Close MCP tools"
                 onClick={() => setActiveDrawer(null)}
-                className="rounded-md p-1 text-[#64748B] hover:bg-[#F1F5F9] hover:text-[#0F172A]"
+                className="rounded-md p-1 text-[#849AAF] hover:bg-[#19374D] hover:text-[#F1F5F9]"
               >
                 <X className="h-4 w-4" />
               </button>
@@ -965,7 +965,7 @@ export const AIMCP: React.FC = () => {
               {toolList.map((t) => (
                 <span
                   key={t}
-                  className="rounded-md border border-[#E2E8F0] bg-[#F8FAFC] px-2 py-1 font-mono text-[11px] font-semibold text-[#334155]"
+                  className="rounded-md border border-[#25465D] bg-[#091827] px-2 py-1 font-mono text-[11px] font-semibold text-[#CBD5E1]"
                 >
                   {t}
                 </span>
@@ -980,17 +980,17 @@ export const AIMCP: React.FC = () => {
             e.preventDefault();
             handleSend();
           }}
-          className="rounded-xl border border-[#CBD5E1] bg-white p-2.5 shadow-2xs transition-colors focus-within:border-[#0D9488]"
+          className="rounded-xl border border-[#365C78] bg-[#0D2032] p-2.5 shadow-2xs transition-colors focus-within:border-[#0D9488]"
         >
           <input
             type="text"
             value={input}
             onChange={(e) => setInput(e.target.value)}
             placeholder="Nhập yêu cầu cho FR5 (vd: 'Lấy vật ở p1 rồi thả sang p2', 'Đóng kẹp 100%')..."
-            className="w-full bg-transparent px-1.5 py-1 text-xs text-[#0F172A] placeholder:text-[#94A3B8] focus:outline-none"
+            className="w-full bg-transparent px-1.5 py-1 text-xs text-[#F1F5F9] placeholder:text-[#94A3B8] focus:outline-none"
           />
 
-          <div className="mt-2 flex flex-wrap items-center justify-between gap-2 border-t border-[#F1F5F9] pt-2">
+          <div className="mt-2 flex flex-wrap items-center justify-between gap-2 border-t border-[#25465D]/60 pt-2">
             {/* Compact Codex/Claude-style dropdown pills */}
             <div className="flex flex-wrap items-center gap-1.5">
               <button
@@ -999,11 +999,11 @@ export const AIMCP: React.FC = () => {
                   setActiveDrawer((d) => (d === "provider" ? null : "provider"))
                 }
                 className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-[11px] font-semibold transition-colors ${activeDrawer === "provider"
-                  ? "border-[#0D9488] bg-teal-50 text-[#0D9488]"
-                  : "border-[#E2E8F0] bg-[#F8FAFC] text-[#334155] hover:border-[#0D9488] hover:text-[#0D9488]"
+                  ? "border-[#0D9488] bg-[#00C9B7]/12 text-[#00C9B7]"
+                  : "border-[#25465D] bg-[#091827] text-[#CBD5E1] hover:border-[#0D9488] hover:text-[#00C9B7]"
                   }`}
               >
-                <Settings2 className="h-3.5 w-3.5 text-[#0D9488]" />
+                <Settings2 className="h-3.5 w-3.5 text-[#00C9B7]" />
                 <span className="max-w-[160px] truncate">
                   {providerLabel} · {model}
                 </span>
@@ -1016,8 +1016,8 @@ export const AIMCP: React.FC = () => {
                   setActiveDrawer((d) => (d === "provider" ? null : "provider"))
                 }
                 className={`inline-flex items-center gap-1 rounded-lg border px-2 py-1 text-[11px] font-bold transition-colors ${providerReady
-                  ? "border-emerald-200 bg-emerald-50 text-emerald-700 hover:bg-emerald-100"
-                  : "border-amber-200 bg-amber-50 text-amber-800 hover:bg-amber-100"
+                  ? "border-emerald-500/40 bg-emerald-950/60 text-emerald-300 hover:bg-emerald-900/50"
+                  : "border-amber-500/40 bg-amber-950/55 text-amber-200 hover:bg-amber-900/45"
                   }`}
               >
                 {providerReady ? (
@@ -1034,11 +1034,11 @@ export const AIMCP: React.FC = () => {
                   setActiveDrawer((d) => (d === "mcp" ? null : "mcp"))
                 }
                 className={`inline-flex items-center gap-1 rounded-lg border px-2 py-1 text-[11px] font-semibold transition-colors ${activeDrawer === "mcp"
-                  ? "border-[#0D9488] bg-teal-50 text-[#0D9488]"
-                  : "border-[#E2E8F0] bg-[#F8FAFC] text-[#475569] hover:border-[#0D9488] hover:text-[#0D9488]"
+                  ? "border-[#0D9488] bg-[#00C9B7]/12 text-[#00C9B7]"
+                  : "border-[#25465D] bg-[#091827] text-[#A5BACB] hover:border-[#0D9488] hover:text-[#00C9B7]"
                   }`}
               >
-                <Cpu className="h-3 w-3 text-[#0D9488]" />
+                <Cpu className="h-3 w-3 text-[#00C9B7]" />
                 MCP Tools ({toolList.length})
                 <ChevronDown className="h-3 w-3 opacity-70" />
               </button>
@@ -1047,7 +1047,7 @@ export const AIMCP: React.FC = () => {
             <button
               type="submit"
               disabled={!input.trim() || chatMutation.isPending}
-              className="inline-flex items-center gap-1.5 rounded-lg bg-[#0D9488] px-3.5 py-1.5 text-xs font-bold text-white transition-colors hover:bg-[#0F766E] disabled:opacity-45"
+              className="inline-flex items-center gap-1.5 rounded-lg bg-[#00A89A] px-3.5 py-1.5 text-xs font-bold text-white transition-colors hover:bg-[#00C9B7] disabled:opacity-45"
             >
               <Send className="h-3.5 w-3.5" />
               Gửi

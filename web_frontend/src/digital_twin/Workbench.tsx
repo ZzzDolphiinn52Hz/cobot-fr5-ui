@@ -53,20 +53,20 @@ export function Workbench() {
     const plateGeom = new THREE.BoxGeometry(pX, pY, pZ);
     const plateEdges = new THREE.EdgesGeometry(plateGeom);
     const plateMat = new THREE.MeshStandardMaterial({
-      color: '#93C5FD',
-      roughness: 0.42,
-      metalness: 0.14,
+      color: '#7CC4FA',
+      roughness: 0.36,
+      metalness: 0.28,
     });
-    const plateEdgeMat = new THREE.LineBasicMaterial({ color: '#3B82F6' });
+    const plateEdgeMat = new THREE.LineBasicMaterial({ color: '#38BDF8' });
 
     const tableGeom = new THREE.BoxGeometry(tX, tY, tZ);
     const tableEdges = new THREE.EdgesGeometry(tableGeom);
     const tableMat = new THREE.MeshStandardMaterial({
-      color: '#FFFFFF',
-      roughness: 0.65,
-      metalness: 0.04,
+      color: '#DCE5F0',
+      roughness: 0.72,
+      metalness: 0.08,
     });
-    const tableEdgeMat = new THREE.LineBasicMaterial({ color: '#CBD5E1' });
+    const tableEdgeMat = new THREE.LineBasicMaterial({ color: '#47657F' });
 
     return {
       platePos,

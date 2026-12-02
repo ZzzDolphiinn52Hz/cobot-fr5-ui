@@ -10,14 +10,14 @@ interface RowProps {
 const StateRow: React.FC<RowProps> = ({ label, value, tone = 'default' }) => {
   const cls =
     tone === 'error'
-      ? 'text-[#DC2626] font-semibold'
+      ? 'text-[#F87171] font-semibold'
       : tone === 'warn'
-        ? 'text-[#D97706] font-semibold'
-        : 'text-[#0F172A] font-medium';
+        ? 'text-[#FBBF24] font-semibold'
+        : 'text-[#F1F5F9] font-medium';
   return (
-    <div className="flex items-center justify-between gap-2 border-b border-[#F1F5F9] py-1.5 text-xs last:border-b-0">
-      <span className="text-[#64748B]">{label}</span>
-      <span className={`font-mono text-right tabular-nums ${cls}`}>{value}</span>
+    <div className="flex items-center justify-between gap-2 border-b border-[#25465D]/55 py-1.5 text-xs last:border-b-0">
+      <span className="text-[#849AAF]">{label}</span>
+      <span className={`telekin-data text-right tabular-nums ${cls}`}>{value}</span>
     </div>
   );
 };
@@ -29,7 +29,7 @@ export const SystemStatePanel: React.FC = () => {
 
   return (
     <div className="space-y-3">
-      <div className="rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] px-3 py-1">
+      <div className="rounded-xl border border-[#25465D]/75 bg-[#091827] px-3.5 py-1">
         <StateRow label="Driver" value={status.driver} />
         <StateRow label="Controller IP" value={status.controller_ip ?? 'n/a'} />
         <StateRow label="SDK version" value={status.sdk_version ?? 'n/a'} />
@@ -60,7 +60,7 @@ export const SystemStatePanel: React.FC = () => {
           value={status.data_age_sec !== null ? `${status.data_age_sec.toFixed(2)} s` : 'n/a'}
         />
       </div>
-      <p className="text-[11px] text-[#64748B]">
+      <p className="text-[11px] text-[#849AAF]">
         Safety flags above reflect software telemetry cache only and do not verify physical safety relays.
       </p>
     </div>

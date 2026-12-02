@@ -1,0 +1,19 @@
+TeleKin Robotics — Self-Hosted Font Licenses
+=============================================
+
+The WOFF2 font subsets in this directory are bundled for offline operation on
+industrial workstations without Internet access.
+
+1. Space Grotesk
+   Copyright 2020 The Space Grotesk Project Authors (https://github.com/floriankarsten/space-grotesk)
+   License: SIL Open Font License, Version 1.1 (OFL-1.1)
+
+2. Inter
+   Copyright 2020 The Inter Project Authors (https://github.com/rsms/inter)
+   License: SIL Open Font License, Version 1.1 (OFL-1.1)
+
+3. IBM Plex Mono
+   Copyright 2017 IBM Corp. (https://github.com/IBM/plex)
+   License: SIL Open Font License, Version 1.1 (OFL-1.1)
+
+Full SIL OFL 1.1 text: https://openfontlicense.org/open-font-license-official-text/

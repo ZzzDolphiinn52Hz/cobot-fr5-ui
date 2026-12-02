@@ -19,17 +19,17 @@ export const ForceSensorPanel: React.FC = () => {
   const torqueMag = ft ? Math.hypot(ft[3], ft[4], ft[5]) : null;
 
   return (
-    <div className="flex h-full min-h-[260px] flex-col gap-3 text-xs">
-      <div className="flex shrink-0 items-center justify-between rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] px-3.5 py-3">
-        <span className="font-semibold text-[#475569]">Force / Torque Magnitude</span>
-        <span className="font-mono text-sm font-bold tabular-nums text-[#0D9488]">
+    <div className="flex h-full min-h-[250px] flex-col gap-2.5 text-xs">
+      <div className="ks-subcard flex shrink-0 items-center justify-between px-3.5 py-2.5">
+        <span className="font-semibold text-[#A5BACB]">Force / Torque Magnitude</span>
+        <span className="telekin-data text-sm font-semibold tabular-nums text-[#00C9B7]">
           {forceMag !== null && torqueMag !== null
             ? `${forceMag.toFixed(2)} N · ${torqueMag.toFixed(2)} Nm`
             : '-- N · -- Nm'}
         </span>
       </div>
 
-      <div className="grid flex-1 grid-cols-3 gap-2.5">
+      <div className="grid flex-1 grid-cols-3 gap-2">
         {AXES.map((axis, idx) => {
           const val = ft ? ft[idx] : null;
           const maxScale = idx < 3 ? 50 : 10;
@@ -37,17 +37,17 @@ export const ForceSensorPanel: React.FC = () => {
           return (
             <div
               key={axis.label}
-              className="flex flex-col justify-between rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] px-3.5 py-3"
+              className="ks-subcard flex flex-col justify-between px-3 py-2.5"
             >
-              <div className="text-[11px] font-semibold text-[#64748B]">
+              <div className="text-[10.5px] font-semibold text-[#849AAF]">
                 {axis.label} ({axis.unit})
               </div>
-              <div className="my-2 font-mono text-base font-bold tabular-nums text-[#0F172A]">
+              <div className="telekin-data my-1.5 text-base font-semibold tabular-nums text-[#F1F5F9]">
                 {val !== null ? val.toFixed(2) : '--'}
               </div>
-              <div className="h-1.5 w-full overflow-hidden rounded-full bg-[#E2E8F0]">
+              <div className="h-1.5 w-full overflow-hidden rounded-full bg-[#173247]">
                 <div
-                  className="h-full rounded-full bg-[#0D9488] transition-[width] duration-75"
+                  className="h-full rounded-full bg-gradient-to-r from-[#00C9B7] to-[#3284FF] transition-[width] duration-75"
                   style={{ width: `${pct}%` }}
                 />
               </div>
@@ -56,7 +56,7 @@ export const ForceSensorPanel: React.FC = () => {
         })}
       </div>
 
-      <p className="shrink-0 rounded-lg bg-[#F8FAFC] px-3 py-2 text-[11px] text-[#64748B]">
+      <p className="shrink-0 rounded-lg border border-[#25465D]/60 bg-[#081726]/80 px-3 py-2 text-[11px] text-[#849AAF]">
         {ft
           ? 'Live 6-axis force/torque telemetry from controller CNDE stream (ft_sensor_data).'
           : 'Waiting for controller force/torque sensor stream (requires FT sensor configured on FR5).'}

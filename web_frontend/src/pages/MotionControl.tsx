@@ -89,7 +89,7 @@ function describeCommand(c: MotionCommandRecord): string {
 }
 
 const ghostBtn =
-  'inline-flex h-8 items-center gap-1.5 rounded-lg border border-[#E2E8F0] bg-white px-3 text-xs font-semibold text-[#0F172A] hover:bg-[#F8FAFC] disabled:cursor-not-allowed disabled:text-[#94A3B8]';
+  'inline-flex h-8 items-center gap-1.5 rounded-lg border border-[#25465D] bg-[#0D2032] px-3 text-xs font-semibold text-[#F1F5F9] hover:bg-[#19374D] disabled:cursor-not-allowed disabled:text-[#94A3B8]';
 
 export const MotionControl: React.FC = () => {
   const status = useRobotStore((s) => s.status);
@@ -456,10 +456,10 @@ export const MotionControl: React.FC = () => {
   return (
     <div className="flex h-full min-h-0 flex-col gap-3 overflow-hidden">
       {/* 1. Clean Robot Status Bar */}
-      <section className="shrink-0 rounded-xl border border-[#E2E8F0] bg-white p-3.5 shadow-xs">
+      <section className="shrink-0 rounded-xl border border-[#25465D] bg-[#0D2032] p-3.5 shadow-xs">
         <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
           <div className="flex flex-wrap items-center gap-2">
-            <h2 className="text-sm font-bold text-[#0F172A]">Robot Status</h2>
+            <h2 className="text-sm font-bold text-[#F1F5F9]">Robot Status</h2>
             <Pill tone={isMock ? 'info' : anyPhysicalUnlocked ? 'err' : 'warn'}>
               {isMock
                 ? 'Mock Simulation Enabled'
@@ -482,8 +482,8 @@ export const MotionControl: React.FC = () => {
               disabled={busy || !status.connected}
               className={`inline-flex h-8 items-center gap-1.5 rounded-lg px-3 text-xs font-semibold transition-colors ${
                 stationaryVerified
-                  ? 'border border-emerald-200 bg-emerald-50 text-[#15803D] hover:bg-emerald-100'
-                  : 'bg-[#0D9488] text-white hover:bg-[#0F766E] disabled:cursor-not-allowed disabled:bg-[#CBD5E1] disabled:text-[#64748B]'
+                  ? 'border border-emerald-500/40 bg-emerald-950/60 text-emerald-300 hover:bg-emerald-900/50'
+                  : 'bg-[#00A89A] text-white hover:bg-[#00C9B7] disabled:cursor-not-allowed disabled:bg-[#19374D] disabled:text-[#849AAF]'
               }`}
             >
               <ShieldCheck className="h-3.5 w-3.5" />
@@ -493,23 +493,23 @@ export const MotionControl: React.FC = () => {
         </div>
 
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-          <div className="flex items-center gap-3 rounded-xl border border-[#E2E8F0] bg-[#FAFBFD] px-4 py-3">
-            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-white text-[#0F172A] shadow-2xs ring-1 ring-[#E2E8F0]">
+          <div className="flex items-center gap-3 rounded-xl border border-[#25465D] bg-[#091827] px-4 py-3">
+            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-[#0D2032] text-[#F1F5F9] shadow-2xs ring-1 ring-[#E2E8F0]">
               <Cpu className="h-4 w-4" />
             </div>
             <div>
-              <div className="text-[11px] font-medium text-[#64748B]">Robot state</div>
-              <div className="text-sm font-bold text-[#0F172A]">{robotStateLabel}</div>
+              <div className="text-[11px] font-medium text-[#849AAF]">Robot state</div>
+              <div className="text-sm font-bold text-[#F1F5F9]">{robotStateLabel}</div>
             </div>
           </div>
 
-          <div className="flex items-center gap-3 rounded-xl border border-[#E2E8F0] bg-[#FAFBFD] px-4 py-3">
-            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-white text-[#0F172A] shadow-2xs ring-1 ring-[#E2E8F0]">
+          <div className="flex items-center gap-3 rounded-xl border border-[#25465D] bg-[#091827] px-4 py-3">
+            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-[#0D2032] text-[#F1F5F9] shadow-2xs ring-1 ring-[#E2E8F0]">
               <Layers className="h-4 w-4" />
             </div>
             <div>
-              <div className="text-[11px] font-medium text-[#64748B]">Robot mode</div>
-              <div className="text-sm font-bold text-[#0D9488]">{robotModeLabel}</div>
+              <div className="text-[11px] font-medium text-[#849AAF]">Robot mode</div>
+              <div className="text-sm font-bold text-[#00C9B7]">{robotModeLabel}</div>
             </div>
           </div>
         </div>
@@ -518,7 +518,7 @@ export const MotionControl: React.FC = () => {
       {feedback && feedback.tone === 'ok' && (
         <div
           role="status"
-          className="shrink-0 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-2 text-xs font-medium text-[#15803D]"
+          className="shrink-0 rounded-xl border border-emerald-500/40 bg-emerald-950/60 px-4 py-2 text-xs font-medium text-emerald-300"
         >
           {feedback.msg}
         </div>
@@ -526,19 +526,19 @@ export const MotionControl: React.FC = () => {
 
       {/* 2. Pending Approval Banner (when a supervised command awaits approval) */}
       {displayCmd && displayCmd.lifecycle_state === 'pending' && (
-        <section className="rounded-xl border border-amber-300 bg-white p-4 shadow-xs">
+        <section className="rounded-xl border border-amber-500/45 bg-[#0D2032] p-4 shadow-xs">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
-              <div className="text-sm font-bold text-[#0F172A]">{describeCommand(displayCmd)}</div>
-              <div className="font-mono text-[11px] text-[#64748B]">
+              <div className="text-sm font-bold text-[#F1F5F9]">{describeCommand(displayCmd)}</div>
+              <div className="font-mono text-[11px] text-[#849AAF]">
                 speed {displayCmd.requested_speed_pct}% · id {displayCmd.command_id.slice(0, 8)}
               </div>
             </div>
             <Pill tone={stateTone(displayCmd.lifecycle_state)}>{displayCmd.lifecycle_state}</Pill>
           </div>
 
-          <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs">
-            <span className="font-medium text-[#92400E]">
+          <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-amber-500/40 bg-amber-950/55 p-3 text-xs">
+            <span className="font-medium text-amber-200">
               Confirm 3D ghost target · expires in <strong className="font-mono">{displayCmd.expires_in_sec.toFixed(0)}s</strong>
             </span>
             <div className="flex gap-1.5">
@@ -546,13 +546,13 @@ export const MotionControl: React.FC = () => {
                 type="button"
                 disabled={approveLocked || busy}
                 onClick={() => handleApprove(displayCmd.command_id)}
-                className="inline-flex h-8 items-center gap-1 rounded-lg bg-[#16A34A] px-3 text-xs font-semibold text-white hover:bg-[#15803D] disabled:bg-[#CBD5E1]"
+                className="inline-flex h-8 items-center gap-1 rounded-lg bg-[#16A34A] px-3 text-xs font-semibold text-white hover:bg-[#15803D] disabled:bg-[#19374D]"
               >
                 <CheckCircle2 className="h-3.5 w-3.5" />
                 {isMock ? 'Approve (Mock)' : 'Approve & Execute'}
               </button>
               <button type="button" disabled={busy} onClick={() => handleReject(displayCmd.command_id)} className={ghostBtn}>
-                <XCircle className="h-3.5 w-3.5 text-[#DC2626]" />
+                <XCircle className="h-3.5 w-3.5 text-[#F87171]" />
                 Reject
               </button>
               <button type="button" disabled={busy} onClick={() => handleCancel(displayCmd.command_id)} className={ghostBtn}>
@@ -565,11 +565,11 @@ export const MotionControl: React.FC = () => {
 
       {/* 3. Unified Motion & Gripper Control Panel */}
       <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
-        <section className="flex min-h-0 flex-1 flex-col overflow-y-auto rounded-xl border border-[#E2E8F0] bg-white p-4 shadow-xs">
+        <section className="flex min-h-0 flex-1 flex-col overflow-y-auto rounded-xl border border-[#25465D] bg-[#0D2032] p-4 shadow-xs">
             {/* Top Header / Tabs + Speed Selector */}
             <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
               {physicalMovelUnlocked ? (
-                <div role="tablist" aria-label="Control mode" className="inline-flex rounded-lg bg-[#F1F5F9] p-1">
+                <div role="tablist" aria-label="Control mode" className="inline-flex rounded-lg bg-[#132B40] p-1">
                   {(
                     [
                       { id: 'movej', label: 'Joint Sliders' },
@@ -584,8 +584,8 @@ export const MotionControl: React.FC = () => {
                       onClick={() => setControlTab(tab.id)}
                       className={`rounded-md px-3.5 py-1.5 text-xs font-semibold transition-colors ${
                         controlTab === tab.id
-                          ? 'bg-[#0D9488] text-white shadow-xs'
-                          : 'text-[#475569] hover:text-[#0F172A]'
+                          ? 'bg-[#00A89A] text-white shadow-xs'
+                          : 'text-[#A5BACB] hover:text-[#F1F5F9]'
                       }`}
                     >
                       {tab.label}
@@ -593,17 +593,17 @@ export const MotionControl: React.FC = () => {
                   ))}
                 </div>
               ) : (
-                <h3 className="text-sm font-bold text-[#0F172A]">Joint Sliders</h3>
+                <h3 className="text-sm font-bold text-[#F1F5F9]">Joint Sliders</h3>
               )}
 
               <div className="flex items-center gap-2">
-                <span className="text-xs font-medium text-[#64748B]">Speed</span>
+                <span className="text-xs font-medium text-[#849AAF]">Speed</span>
                 <select
                   aria-label="Speed preset"
                   value={speedPresets.includes(Number(speedPct)) ? speedPct : String(speedPresets[0] ?? 10)}
                   disabled={movejLocked}
                   onChange={(e) => setSpeedPct(e.target.value)}
-                  className="h-8 rounded-lg border border-[#E2E8F0] bg-white px-2.5 font-mono text-xs font-semibold text-[#0F172A] focus:border-[#0D9488] focus:outline-none disabled:bg-[#F8FAFC] disabled:text-[#94A3B8]"
+                  className="h-8 rounded-lg border border-[#25465D] bg-[#0D2032] px-2.5 font-mono text-xs font-semibold text-[#F1F5F9] focus:border-[#0D9488] focus:outline-none disabled:bg-[#091827] disabled:text-[#94A3B8]"
                 >
                   {speedPresets.map((v) => (
                     <option key={v} value={String(v)}>
@@ -631,7 +631,7 @@ export const MotionControl: React.FC = () => {
 
                     return (
                       <div key={idx} className="flex items-center gap-2.5">
-                        <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[#F1F5F9] font-mono text-xs font-bold text-[#0F172A]">
+                        <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[#132B40] font-mono text-xs font-bold text-[#F1F5F9]">
                           J{idx + 1}
                         </span>
 
@@ -647,7 +647,7 @@ export const MotionControl: React.FC = () => {
                             setTargetJoints(next);
                           }}
                           aria-label={`Target J${idx + 1}`}
-                          className="h-8 w-20 shrink-0 rounded-lg border border-transparent bg-transparent px-1.5 text-right font-mono text-xs font-bold tabular-nums text-[#0F172A] hover:border-[#E2E8F0] focus:border-[#0D9488] focus:bg-white focus:outline-none disabled:text-[#94A3B8]"
+                          className="h-8 w-20 shrink-0 rounded-lg border border-transparent bg-transparent px-1.5 text-right font-mono text-xs font-bold tabular-nums text-[#F1F5F9] hover:border-[#25465D] focus:border-[#0D9488] focus:bg-[#0D2032] focus:outline-none disabled:text-[#94A3B8]"
                         />
 
                         <button
@@ -655,7 +655,7 @@ export const MotionControl: React.FC = () => {
                           disabled={movejLocked}
                           onClick={() => handleNudgeTarget(idx, -nudge)}
                           aria-label={`Nudge target J${idx + 1} minus`}
-                          className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-[#E2E8F0] bg-white text-sm font-semibold text-[#475569] hover:bg-[#F8FAFC] hover:text-[#0D9488] disabled:cursor-not-allowed disabled:text-[#CBD5E1]"
+                          className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-[#25465D] bg-[#0D2032] text-sm font-semibold text-[#A5BACB] hover:bg-[#19374D] hover:text-[#00C9B7] disabled:cursor-not-allowed disabled:text-[#CBD5E1]"
                         >
                           −
                         </button>
@@ -674,7 +674,7 @@ export const MotionControl: React.FC = () => {
                             setTargetJoints(next);
                           }}
                           aria-label={`Slider J${idx + 1}`}
-                          className="h-2 flex-1 cursor-pointer accent-[#0D9488] disabled:cursor-not-allowed disabled:opacity-50"
+                          className="h-2 flex-1 cursor-pointer accent-[#00C9B7] disabled:cursor-not-allowed disabled:opacity-50"
                         />
 
                         <button
@@ -682,7 +682,7 @@ export const MotionControl: React.FC = () => {
                           disabled={movejLocked}
                           onClick={() => handleNudgeTarget(idx, nudge)}
                           aria-label={`Nudge target J${idx + 1} plus`}
-                          className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-[#E2E8F0] bg-white text-sm font-semibold text-[#475569] hover:bg-[#F8FAFC] hover:text-[#0D9488] disabled:cursor-not-allowed disabled:text-[#CBD5E1]"
+                          className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-[#25465D] bg-[#0D2032] text-sm font-semibold text-[#A5BACB] hover:bg-[#19374D] hover:text-[#00C9B7] disabled:cursor-not-allowed disabled:text-[#CBD5E1]"
                         >
                           +
                         </button>
@@ -697,7 +697,7 @@ export const MotionControl: React.FC = () => {
                     type="submit"
                     disabled={Boolean(movejBlock) || busy}
                     title={movejBlock ? LOCK_TOOLTIP : undefined}
-                    className="inline-flex h-10 items-center justify-center gap-1.5 rounded-lg bg-[#0D9488] px-3 text-xs font-semibold text-white shadow-2xs hover:bg-[#0F766E] disabled:cursor-not-allowed disabled:bg-[#E2E8F0] disabled:text-[#64748B]"
+                    className="inline-flex h-10 items-center justify-center gap-1.5 rounded-lg bg-[#00A89A] px-3 text-xs font-semibold text-white shadow-2xs hover:bg-[#00C9B7] disabled:cursor-not-allowed disabled:bg-[#19374D] disabled:text-[#849AAF]"
                   >
                     <Play className="h-3.5 w-3.5" />
                     {isMock ? 'Request Mock MoveJ' : 'Request Supervised MoveJ'}
@@ -708,7 +708,7 @@ export const MotionControl: React.FC = () => {
                     onClick={handleStopMotion}
                     disabled={stopLocked || busy || !status.connected}
                     title={stopLocked ? LOCK_TOOLTIP : 'Out-of-band software stop (NOT a physical E-Stop)'}
-                    className="inline-flex h-10 items-center justify-center gap-1.5 rounded-lg border border-red-200 bg-red-50 px-3 text-xs font-semibold text-[#DC2626] hover:bg-red-100 disabled:cursor-not-allowed disabled:border-[#E2E8F0] disabled:bg-[#F8FAFC] disabled:text-[#94A3B8]"
+                    className="inline-flex h-10 items-center justify-center gap-1.5 rounded-lg border border-red-500/45 bg-red-950/60 px-3 text-xs font-semibold text-[#F87171] hover:bg-red-900/45 disabled:cursor-not-allowed disabled:border-[#25465D] disabled:bg-[#091827] disabled:text-[#94A3B8]"
                   >
                     <OctagonX className="h-3.5 w-3.5" />
                     {stopLocked ? 'Software Stop (Locked)' : isMock ? 'Mock Stop' : 'Stop'}
@@ -719,7 +719,7 @@ export const MotionControl: React.FC = () => {
                       type="button"
                       onClick={handleRequestHome}
                       disabled={busy || !status.connected || Boolean(activeCmd)}
-                      className="inline-flex h-10 items-center justify-center gap-1.5 rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] px-3 text-xs font-semibold text-[#0F172A] hover:bg-[#F1F5F9] disabled:cursor-not-allowed disabled:text-[#94A3B8]"
+                      className="inline-flex h-10 items-center justify-center gap-1.5 rounded-lg border border-[#25465D] bg-[#091827] px-3 text-xs font-semibold text-[#F1F5F9] hover:bg-[#19374D] disabled:cursor-not-allowed disabled:text-[#94A3B8]"
                     >
                       <Home className="h-3.5 w-3.5" />
                       Home
@@ -729,7 +729,7 @@ export const MotionControl: React.FC = () => {
                       type="button"
                       onClick={() => handleRequestServiceCommand('reset_error')}
                       disabled={serviceLocked || busy || !status.connected || Boolean(activeCmd)}
-                      className="inline-flex h-10 items-center justify-center gap-1.5 rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] px-3 text-xs font-semibold text-[#0F172A] hover:bg-[#F1F5F9] disabled:cursor-not-allowed disabled:text-[#94A3B8]"
+                      className="inline-flex h-10 items-center justify-center gap-1.5 rounded-lg border border-[#25465D] bg-[#091827] px-3 text-xs font-semibold text-[#F1F5F9] hover:bg-[#19374D] disabled:cursor-not-allowed disabled:text-[#94A3B8]"
                     >
                       <Wrench className="h-3.5 w-3.5" />
                       Reset Error
@@ -738,7 +738,7 @@ export const MotionControl: React.FC = () => {
                 </div>
 
                 {movejBlock && (
-                  <p className="flex items-center gap-1.5 text-xs font-medium text-[#B45309]">
+                  <p className="flex items-center gap-1.5 text-xs font-medium text-amber-300">
                     <Lock className="h-3.5 w-3.5 shrink-0" />
                     {movejBlock}
                   </p>
@@ -751,8 +751,8 @@ export const MotionControl: React.FC = () => {
               <form onSubmit={handleRequestMoveL} className="space-y-3.5">
                 <div className="grid grid-cols-2 gap-2.5">
                   {CARTESIAN_LABELS.map((label, idx) => (
-                    <label key={label} className="rounded-lg border border-[#E2E8F0] bg-[#FAFBFD] px-3 py-2">
-                      <span className="block text-[10px] font-semibold text-[#64748B]">{label}</span>
+                    <label key={label} className="rounded-lg border border-[#25465D] bg-[#091827] px-3 py-2">
+                      <span className="block text-[10px] font-semibold text-[#849AAF]">{label}</span>
                       <input
                         type="number"
                         step="0.1"
@@ -765,7 +765,7 @@ export const MotionControl: React.FC = () => {
                           setTargetPose(next);
                         }}
                         aria-label={`Target ${CARTESIAN_SHORT[idx]}`}
-                        className="mt-0.5 w-full bg-transparent font-mono text-xs font-bold text-[#0F172A] focus:outline-none disabled:text-[#94A3B8]"
+                        className="mt-0.5 w-full bg-transparent font-mono text-xs font-bold text-[#F1F5F9] focus:outline-none disabled:text-[#94A3B8]"
                       />
                     </label>
                   ))}
@@ -774,7 +774,7 @@ export const MotionControl: React.FC = () => {
                   <button
                     type="submit"
                     disabled={Boolean(movelBlock) || busy}
-                    className="inline-flex h-10 items-center justify-center gap-1.5 rounded-lg bg-[#0D9488] text-xs font-semibold text-white hover:bg-[#0F766E] disabled:bg-[#CBD5E1] disabled:text-[#64748B]"
+                    className="inline-flex h-10 items-center justify-center gap-1.5 rounded-lg bg-[#00A89A] text-xs font-semibold text-white hover:bg-[#00C9B7] disabled:bg-[#19374D] disabled:text-[#849AAF]"
                   >
                     <Play className="h-3.5 w-3.5" />
                     Request MoveL
@@ -783,7 +783,7 @@ export const MotionControl: React.FC = () => {
                     type="button"
                     onClick={handleStopMotion}
                     disabled={stopLocked || busy || !status.connected}
-                    className="inline-flex h-10 items-center justify-center gap-1.5 rounded-lg border border-red-200 bg-red-50 text-xs font-semibold text-[#DC2626] hover:bg-red-100 disabled:border-[#E2E8F0] disabled:bg-[#F8FAFC] disabled:text-[#94A3B8]"
+                    className="inline-flex h-10 items-center justify-center gap-1.5 rounded-lg border border-red-500/45 bg-red-950/60 text-xs font-semibold text-[#F87171] hover:bg-red-900/45 disabled:border-[#25465D] disabled:bg-[#091827] disabled:text-[#94A3B8]"
                   >
                     <OctagonX className="h-3.5 w-3.5" />
                     Stop
@@ -793,16 +793,16 @@ export const MotionControl: React.FC = () => {
             )}
 
             {/* Compact Integrated Gripper (ELGPS40-100) */}
-            <div className="mt-4 border-t border-[#F1F5F9] pt-4">
+            <div className="mt-4 border-t border-[#25465D]/60 pt-4">
               <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2">
-                <span className="text-xs font-bold text-[#0F172A]">Gripper (ELGPS40-100)</span>
+                <span className="text-xs font-bold text-[#F1F5F9]">Gripper (ELGPS40-100)</span>
                 <div className="flex items-center gap-1.5">
                   <select
                     value={gripperIndex}
                     disabled={gripperLocked}
                     onChange={(e) => setGripperIndex(Number(e.target.value))}
                     aria-label="Gripper ID"
-                    className="h-7 rounded-md border border-[#E2E8F0] bg-[#FAFBFD] px-1.5 font-mono text-[11px] font-bold text-[#0F172A]"
+                    className="h-7 rounded-md border border-[#25465D] bg-[#091827] px-1.5 font-mono text-[11px] font-bold text-[#F1F5F9]"
                   >
                     {[1, 2, 3, 4].map((id) => (
                       <option key={id} value={id}>
@@ -814,7 +814,7 @@ export const MotionControl: React.FC = () => {
                     type="button"
                     disabled={gripperLocked || busy || !status.connected || Boolean(activeCmd)}
                     onClick={() => handleGripperAction('activate_gripper')}
-                    className="h-7 rounded-md border border-emerald-200 bg-emerald-50 px-2 text-[11px] font-semibold text-[#15803D] hover:bg-emerald-100 disabled:border-[#E2E8F0] disabled:bg-[#F8FAFC] disabled:text-[#94A3B8]"
+                    className="h-7 rounded-md border border-emerald-500/40 bg-emerald-950/60 px-2 text-[11px] font-semibold text-emerald-300 hover:bg-emerald-900/50 disabled:border-[#25465D] disabled:bg-[#091827] disabled:text-[#94A3B8]"
                   >
                     Activate
                   </button>
@@ -822,7 +822,7 @@ export const MotionControl: React.FC = () => {
                     type="button"
                     disabled={gripperLocked || busy || !status.connected || Boolean(activeCmd)}
                     onClick={() => handleGripperAction('reset_gripper')}
-                    className="h-7 rounded-md border border-[#E2E8F0] bg-white px-2 text-[11px] font-semibold text-[#64748B] hover:bg-[#F8FAFC] disabled:text-[#CBD5E1]"
+                    className="h-7 rounded-md border border-[#25465D] bg-[#0D2032] px-2 text-[11px] font-semibold text-[#849AAF] hover:bg-[#19374D] disabled:text-[#CBD5E1]"
                   >
                     Reset
                   </button>
@@ -830,7 +830,7 @@ export const MotionControl: React.FC = () => {
               </div>
 
               <div className="flex items-center gap-2.5">
-                <span className="text-[11px] font-medium text-[#64748B]">Open</span>
+                <span className="text-[11px] font-medium text-[#849AAF]">Open</span>
                 <input
                   type="range"
                   min={0}
@@ -840,10 +840,10 @@ export const MotionControl: React.FC = () => {
                   disabled={gripperLocked || busy || !status.connected}
                   onChange={(e) => setGripperPosPct(Number(e.target.value))}
                   aria-label="Gripper position slider"
-                  className="h-2 flex-1 cursor-pointer accent-[#0D9488] disabled:cursor-not-allowed disabled:opacity-50"
+                  className="h-2 flex-1 cursor-pointer accent-[#00C9B7] disabled:cursor-not-allowed disabled:opacity-50"
                 />
-                <span className="text-[11px] font-medium text-[#64748B]">Close</span>
-                <span className="w-10 text-right font-mono text-xs font-bold tabular-nums text-[#0F172A]">{gripperPosPct}%</span>
+                <span className="text-[11px] font-medium text-[#849AAF]">Close</span>
+                <span className="w-10 text-right font-mono text-xs font-bold tabular-nums text-[#F1F5F9]">{gripperPosPct}%</span>
               </div>
 
               <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2">
@@ -864,7 +864,7 @@ export const MotionControl: React.FC = () => {
                   >
                     Close (100%)
                   </button>
-                  <label className="flex items-center gap-1 text-[11px] font-medium text-[#64748B]">
+                  <label className="flex items-center gap-1 text-[11px] font-medium text-[#849AAF]">
                     Force
                     <input
                       type="number"
@@ -874,7 +874,7 @@ export const MotionControl: React.FC = () => {
                       disabled={gripperLocked}
                       onChange={(e) => setGripperForcePct(Number(e.target.value) || 50)}
                       aria-label="Gripper force percent"
-                      className="h-7 w-12 rounded-md border border-[#E2E8F0] bg-white px-1.5 text-right font-mono text-xs font-semibold text-[#0F172A]"
+                      className="h-7 w-12 rounded-md border border-[#25465D] bg-[#0D2032] px-1.5 text-right font-mono text-xs font-semibold text-[#F1F5F9]"
                     />
                     %
                   </label>
@@ -883,7 +883,7 @@ export const MotionControl: React.FC = () => {
                   type="button"
                   disabled={gripperLocked || busy || !status.connected || Boolean(activeCmd && activeCmd.command_type !== 'set_gripper')}
                   onClick={() => handleMoveGripper(gripperPosPct)}
-                  className="inline-flex h-8 items-center rounded-lg bg-[#0D9488] px-3 text-xs font-semibold text-white hover:bg-[#0F766E] disabled:bg-[#CBD5E1] disabled:text-[#64748B]"
+                  className="inline-flex h-8 items-center rounded-lg bg-[#00A89A] px-3 text-xs font-semibold text-white hover:bg-[#00C9B7] disabled:bg-[#19374D] disabled:text-[#849AAF]"
                 >
                   Set {gripperPosPct}%
                 </button>

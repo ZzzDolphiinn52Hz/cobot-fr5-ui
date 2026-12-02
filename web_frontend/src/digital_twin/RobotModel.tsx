@@ -17,13 +17,13 @@ import { TCPTrail } from "./TCPTrail";
 import { WORKBENCH_FLOOR_Z_M, Workbench } from "./Workbench";
 
 const LINK_COLORS: Record<string, string> = {
-  base_link: "#DCE3EB",
-  shoulder_link: "#0D9488",
-  upperarm_link: "#EFF3F8",
-  forearm_link: "#EFF3F8",
-  wrist1_link: "#0D9488",
-  wrist2_link: "#0F766E",
-  wrist3_link: "#CBD5E1",
+  base_link: "#C7D4E2",
+  shoulder_link: "#00B5A5",
+  upperarm_link: "#DCE6F0",
+  forearm_link: "#DCE6F0",
+  wrist1_link: "#00B5A5",
+  wrist2_link: "#0B9087",
+  wrist3_link: "#B8C7D6",
 };
 
 interface LoadedMesh {
@@ -49,6 +49,7 @@ export function RobotModel({
   const showFlangeAxes = useUiStore((s) => s.showFlangeAxes);
   const showTcpMarker = useUiStore((s) => s.showTcpMarker);
   const showGrid = useUiStore((s) => s.showGrid);
+  const showWorkbench = useUiStore((s) => s.showWorkbench);
   const smoothMotion = useUiStore((s) => s.smoothMotion);
 
   const rootGroupRef = useRef<THREE.Group | null>(null);
@@ -75,13 +76,13 @@ export function RobotModel({
     const loader = new STLLoader();
     const created: LoadedMesh[] = [];
     const ghostMaterial = new THREE.MeshStandardMaterial({
-      color: "#06B6D4",
-      emissive: "#0891B2",
-      emissiveIntensity: 0.22,
-      roughness: 0.32,
-      metalness: 0.1,
+      color: "#00C9B7",
+      emissive: "#3284FF",
+      emissiveIntensity: 0.34,
+      roughness: 0.28,
+      metalness: 0.22,
       transparent: true,
-      opacity: 0.36,
+      opacity: 0.38,
       depthWrite: false,
     });
 
@@ -93,14 +94,13 @@ export function RobotModel({
               asset.mesh_url,
               (geom) => {
                 applyCreaseNormals(geom, 42);
+                const isAccent =
+                  asset.link_name.includes("wrist") ||
+                  asset.link_name === "shoulder_link";
                 const mat = new THREE.MeshStandardMaterial({
-                  color: LINK_COLORS[asset.link_name] ?? "#E2E8F0",
-                  roughness:
-                    asset.link_name.includes("wrist") ||
-                    asset.link_name === "shoulder_link"
-                      ? 0.34
-                      : 0.42,
-                  metalness: 0.16,
+                  color: LINK_COLORS[asset.link_name] ?? "#DCE6F0",
+                  roughness: isAccent ? 0.28 : 0.34,
+                  metalness: isAccent ? 0.36 : 0.42,
                 });
                 resolve({
                   linkName: asset.link_name,
@@ -352,13 +352,12 @@ export function RobotModel({
     <group rotation={[-Math.PI / 2, 0, 0]}>
       {showGrid && (
         <gridHelper
-          args={[2.4, 24, "#94A3B8", "#CBD5E1"]}
+          args={[2.6, 26, "#24516B", "#142F42"]}
           position={[0, 0, showWorkbench ? WORKBENCH_FLOOR_Z_M : 0]}
           rotation={[Math.PI / 2, 0, 0]}
         />
       )}
       {showWorkbench && <Workbench />}
-      <group ref={workbenchGroupRef}>{showWorkbench && <Workbench />}</group>
       {showBaseAxes && <AxisTriad length={0.22} />}
 
       <group ref={rootGroupRef}>

@@ -87,9 +87,9 @@ export class TrailTracker {
   fillBuffers(posArray: Float32Array, colorArray: Float32Array): number {
     const n = this.segments.length;
     if (n === 0) return 0;
-    // Older segments blend softly toward the light background; newest tip is crisp cyan-blue.
-    const oldRgb = [0.78, 0.85, 0.91];
-    const newRgb = [0.01, 0.52, 0.78];
+    // Older segments blend into deep navy; newest tip is crisp Signal Teal.
+    const oldRgb = [0.14, 0.32, 0.48];
+    const newRgb = [0.0, 0.79, 0.72];
 
     for (let i = 0; i < n; i += 1) {
       const seg = this.segments[i];
