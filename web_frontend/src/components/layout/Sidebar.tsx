@@ -47,19 +47,19 @@ export const Sidebar: React.FC = () => {
 
       {/* TeleKin Brand Header */}
       <div
-        className={`relative z-10 flex items-center ${
-          collapsed ? 'h-auto flex-col gap-2 px-2 py-3' : 'h-16 justify-between px-3.5'
+        className={`relative z-10 flex items-center border-b border-[#25465D]/40 ${
+          collapsed ? 'h-auto flex-col gap-2 px-2 py-3.5' : 'h-[76px] justify-between pl-4 pr-2.5'
         }`}
       >
-        <div className="flex items-center gap-2.5 overflow-hidden">
-          <TeleKinLogo className={collapsed ? 'h-8 w-8 shrink-0' : 'h-8 w-8 shrink-0'} />
+        <div className="flex min-w-0 items-center gap-3">
+          <TeleKinLogo className={collapsed ? 'h-10 w-10 shrink-0' : 'h-11 w-11 shrink-0'} />
           {!collapsed && (
             <div className="min-w-0">
-              <div className="telekin-wordmark truncate text-[19px] leading-none tracking-tight">
+              <div className="telekin-wordmark truncate text-[24px] leading-none tracking-tight">
                 <span className="text-[#F1F5F9]">Tele</span>
                 <span className="text-[#00C9B7]">Kin</span>
               </div>
-              <div className="mt-1 truncate text-[9.5px] font-semibold uppercase tracking-[0.18em] text-[#849AAF]">
+              <div className="mt-1.5 truncate text-[11px] font-semibold uppercase tracking-[0.22em] text-[#A5BACB]">
                 Robotics
               </div>
             </div>
@@ -70,9 +70,9 @@ export const Sidebar: React.FC = () => {
           onClick={() => setCollapsed(!collapsed)}
           title={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
           aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
-          className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md border border-transparent text-[#849AAF] transition-colors hover:border-[#25465D] hover:bg-[#132B40] hover:text-[#F1F5F9]"
+          className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md border border-transparent text-[#849AAF] transition-colors hover:border-[#25465D] hover:bg-[#132B40] hover:text-[#F1F5F9]"
         >
-          {collapsed ? <ChevronRight className="h-4 w-4" /> : <ChevronLeft className="h-4 w-4" />}
+          {collapsed ? <ChevronRight className="h-4 w-4" /> : <ChevronLeft className="h-3.5 w-3.5" />}
         </button>
       </div>
 

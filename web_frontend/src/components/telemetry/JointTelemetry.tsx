@@ -96,7 +96,7 @@ export const JointTelemetry: React.FC = () => {
 
             {/* Live tabular joint angle */}
             <span
-              className={`telekin-data w-[86px] shrink-0 text-right text-xs font-semibold tabular-nums ${
+              className={`telekin-data w-[104px] shrink-0 whitespace-nowrap text-right text-xs font-semibold tabular-nums ${
                 !hasValidValue
                   ? 'text-[#849AAF]'
                   : nearLimit

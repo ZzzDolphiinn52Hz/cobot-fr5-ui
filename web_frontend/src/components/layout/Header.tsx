@@ -27,10 +27,10 @@ export const Header: React.FC<HeaderProps> = ({
   const isMock = status.driver === 'mock';
   const supervisedUnlocked = !isMock && Boolean(systemInfo?.physical_motion_enabled && !systemInfo?.read_only);
   const modePillLabel = isMock
-    ? 'MOCK — NO PHYSICAL MOTION'
+    ? 'MOCK - NO PHYSICAL MOTION'
     : supervisedUnlocked
-      ? 'FAIRINO — LIVE'
-      : 'FAIRINO — READ ONLY';
+      ? 'FAIRINO - LIVE'
+      : 'FAIRINO - READ ONLY';
 
   const connectionBadgeClass = !backendReachable
     ? 'border-red-500/45 bg-red-950/60 text-red-300'
@@ -60,27 +60,26 @@ export const Header: React.FC<HeaderProps> = ({
     <header className="shrink-0 border-b border-[#25465D]/70 bg-[#081724]/95">
       <div className="flex h-16 items-center justify-between gap-3 px-5 lg:px-6">
         <div className="flex min-w-0 items-center gap-3">
-          <h1 className="font-brand truncate text-[22px] font-bold tracking-tight text-[#F1F5F9]">
+          <h1 className="font-brand truncate text-[28px] font-bold tracking-tight text-[#F1F5F9]">
             {pageTitle}
           </h1>
 
           <span
-            className={`inline-flex shrink-0 items-center gap-2 rounded-full border px-3 py-1 text-xs font-semibold ${connectionBadgeClass}`}
+            className={`inline-flex shrink-0 items-center gap-2 rounded-full border px-3 py-2 text-xs font-semibold ${connectionBadgeClass}`}
           >
-            <span className={`h-2 w-2 rounded-full ${connectionDotClass}`} />
+            <span className={`h-4 w-4 rounded-full ${connectionDotClass}`} />
             {connectionLabel}
           </span>
 
           <span aria-hidden="true" className="hidden h-4 w-px bg-[#25465D]/80 md:inline-block" />
 
           <span
-            className={`hidden shrink-0 rounded-full border px-3 py-1 text-[11px] font-semibold tracking-wide md:inline-flex ${
-              isMock
-                ? 'border-[#3284FF]/55 bg-[#0F2A52]/80 text-[#93C5FD] shadow-[0_0_16px_rgba(50,132,255,0.22)]'
-                : supervisedUnlocked
-                  ? 'border-red-500/55 bg-red-950/65 text-red-200'
-                  : 'border-amber-500/45 bg-amber-950/55 text-amber-300'
-            }`}
+            className={`hidden shrink-0 rounded-full border px-3 py-2 text-[11px] font-semibold tracking-wide md:inline-flex ${isMock
+              ? 'border-[#3284FF]/55 bg-[#0F2A52]/80 text-[#93C5FD] shadow-[0_0_16px_rgba(50,132,255,0.22)]'
+              : supervisedUnlocked
+                ? 'border-red-500/55 bg-red-950/65 text-red-200'
+                : 'border-amber-500/45 bg-amber-950/55 text-amber-300'
+              }`}
           >
             {modePillLabel}
           </span>
@@ -92,9 +91,6 @@ export const Header: React.FC<HeaderProps> = ({
           className="pointer-events-none hidden select-none items-center gap-3 xl:flex"
         >
           <span className="h-[2px] w-24 rounded-full bg-gradient-to-r from-transparent via-[#00C9B7]/75 to-[#3284FF]/30" />
-          <span className="font-brand text-xs font-medium italic tracking-wide text-[#A5BACB]/80">
-            Kinetic Spectrum
-          </span>
         </div>
 
         <div className="flex shrink-0 items-center gap-2.5">
@@ -110,23 +106,22 @@ export const Header: React.FC<HeaderProps> = ({
             aria-label="Refresh"
             className="ks-btn-secondary inline-flex h-9 w-9 items-center justify-center rounded-lg text-[#A5BACB] hover:text-[#F1F5F9] disabled:cursor-not-allowed disabled:opacity-45"
           >
-            <RefreshCw className={`h-4 w-4 ${actionBusy ? 'animate-spin' : ''}`} />
+            <RefreshCw className={`h-5 w-5 ${actionBusy ? 'animate-spin' : ''}`} />
           </button>
 
           <button
             type="button"
             onClick={() => void onConnect()}
             disabled={actionBusy || !backendReachable || status.connected}
-            className={`inline-flex h-9 items-center gap-1.5 rounded-lg px-3.5 text-xs font-semibold ${
-              status.connected
-                ? 'hidden'
-                : 'ks-btn-primary disabled:cursor-not-allowed disabled:opacity-45'
-            }`}
+            className={`inline-flex h-9 items-center gap-1.5 rounded-lg px-3.5 text-xs font-semibold ${status.connected
+              ? 'hidden'
+              : 'ks-btn-primary disabled:cursor-not-allowed disabled:opacity-45'
+              }`}
           >
             {actionBusy && !status.connected ? (
-              <Loader2 className="h-3.5 w-3.5 animate-spin" />
+              <Loader2 className="h-5 w-5 animate-spin" />
             ) : (
-              <Power className="h-3.5 w-3.5" />
+              <Power className="h-5 w-5" />
             )}
             Connect
           </button>
@@ -135,14 +130,13 @@ export const Header: React.FC<HeaderProps> = ({
             type="button"
             onClick={() => void onDisconnect()}
             disabled={actionBusy || !backendReachable || !status.connected}
-            className={`ks-btn-secondary inline-flex h-9 items-center gap-1.5 rounded-lg px-3.5 text-xs font-semibold text-[#F1F5F9] disabled:cursor-not-allowed disabled:opacity-45 ${
-              !status.connected ? 'hidden' : ''
-            }`}
+            className={`ks-btn-secondary inline-flex h-9 items-center gap-1.5 rounded-lg px-3.5 text-xs font-semibold text-[#F1F5F9] disabled:cursor-not-allowed disabled:opacity-45 ${!status.connected ? 'hidden' : ''
+              }`}
           >
             {actionBusy && status.connected ? (
-              <Loader2 className="h-3.5 w-3.5 animate-spin" />
+              <Loader2 className="h-5 w-5 animate-spin" />
             ) : (
-              <PowerOff className="h-3.5 w-3.5 text-[#A5BACB]" />
+              <PowerOff className="h-5 w-5 text-[#A5BACB]" />
             )}
             Disconnect
           </button>

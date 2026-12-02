@@ -28,7 +28,6 @@ export const AppShell: React.FC<AppShellProps> = ({
   const clearErrorAlert = useUiStore((s) => s.clearErrorAlert);
   const status = useRobotStore((s) => s.status);
   const twinFullscreen = showDigitalTwin && fullscreen;
-  const isDashboard = pageTitle === 'Dashboard';
 
   // Forward connection/refresh errors to the floating 3D-view alert popup
   useEffect(() => {
@@ -76,14 +75,10 @@ export const AppShell: React.FC<AppShellProps> = ({
     ? 'hidden'
     : twinFullscreen
       ? 'min-h-[440px] w-full flex-1 lg:h-full'
-      : isDashboard
-        ? 'min-h-[360px] w-full shrink-0 lg:h-full lg:w-[54%]'
-        : 'min-h-[360px] w-full shrink-0 lg:h-full lg:w-1/2';
+      : 'min-h-[360px] w-full shrink-0 lg:h-full lg:w-1/2';
 
   const rightPaneClass = showDigitalTwin
-    ? isDashboard
-      ? 'min-h-0 min-w-0 flex-1 lg:h-full lg:w-[46%] lg:overflow-hidden'
-      : 'min-h-0 min-w-0 flex-1 lg:h-full lg:w-1/2 lg:overflow-hidden'
+    ? 'min-h-0 min-w-0 flex-1 lg:h-full lg:w-1/2 lg:overflow-hidden'
     : 'min-h-0 min-w-0 flex-1 lg:h-full lg:overflow-y-auto';
 
   return (

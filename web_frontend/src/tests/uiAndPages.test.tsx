@@ -78,7 +78,7 @@ describe("Industrial HMI Components & Safety-Locked Pages", () => {
       </MemoryRouter>,
     );
     expect(screen.getByText("Dashboard")).toBeInTheDocument();
-    expect(screen.getByText(/MOCK — NO PHYSICAL MOTION/i)).toBeInTheDocument();
+    expect(screen.getByText(/MOCK [—-] NO PHYSICAL MOTION/i)).toBeInTheDocument();
     expect(screen.getByText(/not safety-rated/i)).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /^Connect$/i })).toBeDisabled();
     expect(screen.getByRole("button", { name: /^Disconnect$/i })).toBeEnabled();
@@ -105,7 +105,7 @@ describe("Industrial HMI Components & Safety-Locked Pages", () => {
         />
       </MemoryRouter>,
     );
-    expect(screen.getByText(/FAIRINO — READ ONLY/i)).toBeInTheDocument();
+    expect(screen.getByText(/FAIRINO [—-] READ ONLY/i)).toBeInTheDocument();
   });
 
   it("renders raw telemetry joints and hides values when disconnected", () => {
