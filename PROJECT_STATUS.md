@@ -53,4 +53,4 @@ Frontend targeted telemetry/kinematics Vitest 10/10 PASS. Full Vitest in the iso
 
 ## M2 - ROS 2 motion control (in progress)
 
-The ROS2 telemetry adapter accepts v0.1 read-only capabilities and v0.2 planning/execution capabilities only when hardware_mode is fake. It remains read-only. Windows Fake Gateway targeted tests 4/4 PASS. Planning, trajectory preview, operator-approved execution, cancellation, frontend build and end-to-end acceptance remain outstanding; M2 is not complete.
+The ROS2 telemetry adapter accepts v0.1 read-only capabilities and v0.2 planning/execution capabilities only when hardware_mode is fake. It remains read-only. Windows Fake Gateway targeted tests 4/4 PASS. The driver can request and validate fake Gateway joint plans, including session, expiry, joint names and trajectory units; this is not yet exposed through the UI or API. Trajectory preview, operator-approved execution, cancellation, frontend build and end-to-end acceptance remain outstanding; M2 is not complete.

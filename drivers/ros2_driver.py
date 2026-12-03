@@ -31,6 +31,7 @@ class ROS2Driver(RobotInterface):
         self._session = None
         self._sequence = -1
         self._connected = False
+        self._planning_available = False
 
     def _headers(self):
         token = os.environ.get('TELEKIN_GATEWAY_TOKEN', '')
@@ -103,6 +104,7 @@ class ROS2Driver(RobotInterface):
         with self._lock:
             self._session, self._sequence = None, -1
             self._connected = True
+            self._planning_available = fake_motion
             self._ws = ws
         self._accept(initial)
         self._stop.clear()
@@ -150,6 +152,61 @@ class ROS2Driver(RobotInterface):
             controller_freshness='stale' if stale else 'fresh',
             telemetry_source='ros2_gateway', note='ROS 2 Gateway fake hardware; read-only telemetry.',
         )
+
+    def plan_joint_motion(self, joints_deg, velocity_scaling):
+        with self._lock:
+            permitted = self._connected and self._planning_available
+            session = self._session
+            latest = self._latest
+            received = self._received
+        if not permitted or latest is None or latest[0]['stale'] or not latest[0]['connected'] or time.monotonic() - received > self.stale_after_sec:
+            raise RuntimeError('Fresh fake Gateway telemetry and planning capability are required.')
+        if len(joints_deg) != 6 or any(not math.isfinite(float(v)) for v in joints_deg):
+            raise ValueError('Six finite joint angles are required.')
+        if not 0 < float(velocity_scaling) <= 1:
+            raise ValueError('Velocity scaling must be greater than zero and at most one.')
+        try:
+            with httpx.Client(base_url=self.base_url, headers=self._headers(), timeout=5.0, trust_env=False) as client:
+                response = client.post('/api/v1/plans', json={
+                    'joint_positions_rad': [math.radians(float(v)) for v in joints_deg],
+                    'velocity_scaling': float(velocity_scaling),
+                })
+                response.raise_for_status()
+                result = response.json()
+        except Exception as exc:
+            raise RuntimeError(f'Gateway planning failed ({type(exc).__name__}).') from None
+        if not isinstance(result, dict) or result.get('session_id') != session or result.get('status') != 'planned':
+            raise RuntimeError('Invalid plan or Gateway session changed.')
+        names = result.get('joint_names')
+        points = result.get('trajectory')
+        if not isinstance(result.get('plan_id'), str) or not result['plan_id'] or not isinstance(names, list) or len(names) != 6 or set(names) != {f'j{i}' for i in range(1, 7)}:
+            raise RuntimeError('Invalid Gateway plan identity or joint names.')
+        try:
+            expiry = datetime.fromisoformat(str(result['expires_at']).replace('Z', '+00:00'))
+            if expiry.utcoffset() is None or expiry <= datetime.now(timezone.utc):
+                raise ValueError()
+            if not isinstance(points, list) or not points:
+                raise ValueError()
+            trajectory = []
+            previous = -1.0
+            for point in points:
+                seconds = float(point['time_from_start_sec'])
+                positions = point['positions_rad']
+                if not math.isfinite(seconds) or seconds < 0 or seconds <= previous or not isinstance(positions, list) or len(positions) != 6:
+                    raise ValueError()
+                if any(isinstance(v, bool) or not isinstance(v, (int, float)) or not math.isfinite(v) for v in positions):
+                    raise ValueError()
+                ordered = dict(zip(names, positions))
+                trajectory.append({'time_from_start_sec': seconds, 'positions_deg': [math.degrees(ordered[f'j{i}']) for i in range(1, 7)]})
+                previous = seconds
+        except (KeyError, TypeError, ValueError, OverflowError):
+            raise RuntimeError('Invalid Gateway trajectory or expiry.') from None
+        with self._lock:
+            if not self._connected or self._session != session:
+                raise RuntimeError('Gateway session changed during planning.')
+        return {'plan_id': result['plan_id'], 'session_id': session, 'status': 'planned',
+                'joint_names': [f'j{i}' for i in range(1, 7)], 'trajectory': trajectory,
+                'expires_at': result['expires_at']}
 
     def move_home(self):
         raise RuntimeError('ROS2 mode is read-only.')

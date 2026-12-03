@@ -8,7 +8,7 @@ import time
 import unittest
 from unittest.mock import patch
 
-from fastapi import FastAPI, Header, HTTPException, WebSocket
+from fastapi import FastAPI, Header, HTTPException, WebSocket, Request
 from fastapi.testclient import TestClient
 from web_api.main import create_app
 import uvicorn
@@ -43,6 +43,15 @@ def capabilities(authorization: str = Header(default='')):
 def state(authorization: str = Header(default='')):
     auth(authorization)
     return FRAME
+
+@app.post('/api/v1/plans')
+async def plan(request: Request, authorization: str = Header(default='')):
+    auth(authorization)
+    body = await request.json()
+    return {'plan_id': 'fake-plan', 'session_id': FRAME['session_id'], 'status': 'planned',
+            'joint_names': FRAME['joint_names'], 'expires_at': '2099-01-01T00:00:00Z',
+            'trajectory': [{'time_from_start_sec': 0, 'positions_rad': [0, 0, 0, 0, 0, 0]},
+                           {'time_from_start_sec': 1, 'positions_rad': body['joint_positions_rad']}]}
 
 @app.websocket('/ws/v1/telemetry')
 async def telemetry(ws: WebSocket):
@@ -139,6 +148,9 @@ class GatewayTests(unittest.TestCase):
                     driver.connect()
                     self.assertTrue(driver.get_status().connected)
                     self.assertFalse(driver.get_status().motion_supported)
+                    plan = driver.plan_joint_motion([90, 0, 0, 0, 0, 0], 0.1)
+                    self.assertAlmostEqual(plan['trajectory'][-1]['positions_deg'][0], 90)
+                    self.assertEqual(plan['session_id'], FRAME['session_id'])
                 finally:
                     driver.disconnect()
         with patch.dict(CAPABILITIES, {'planning': True, 'execution': True, 'hardware_mode': 'real'}):
