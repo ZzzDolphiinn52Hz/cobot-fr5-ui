@@ -1,159 +1,26 @@
 schema_version: 1
 actions:
-- name: pick_and_place
-  driver: fairino
-  steps:
-  - id: step_mx30mgbe_1g72
-    type: move_j
-    label: Pose 1
-    joints_deg:
-    - -167.99
-    - -106.05
-    - -113.02
-    - -49.55
-    - 92.53
-    - -84.51
-    tcp_mm_deg:
-    - -537.96
-    - -14.98
-    - 213.81
-    - -177.35
-    - -1.14
-    - -173.48
-    speed_pct: 30.0
-    gripper_pos_pct: null
-    gripper_force_pct: 50.0
-    gripper_index: 2
-    wait_sec: null
-  - id: step_mx30ou69_omhf
-    type: move_j
-    label: Pose 2
-    joints_deg:
-    - -130.78
-    - -133.81
-    - -78.01
-    - -53.99
-    - 92.48
-    - -44.56
-    tcp_mm_deg:
-    - -557.0
-    - -496.68
-    - 157.92
-    - -175.27
-    - -1.18
-    - -176.18
-    speed_pct: 30.0
-    gripper_pos_pct: null
-    gripper_force_pct: 50.0
-    gripper_index: 2
-    wait_sec: null
-  - id: step_mx30pcq8_xx19
-    type: gripper
-    label: Grip 80%
-    joints_deg: null
-    tcp_mm_deg: null
-    speed_pct: 20.0
-    gripper_pos_pct: 80.0
-    gripper_force_pct: 50.0
-    gripper_index: 2
-    wait_sec: null
-  - id: step_mx30roca_hj8o
-    type: wait
-    label: Wait 0.5s
-    joints_deg: null
-    tcp_mm_deg: null
-    speed_pct: 20.0
-    gripper_pos_pct: null
-    gripper_force_pct: 50.0
-    gripper_index: 2
-    wait_sec: 0.5
-  - id: step_mx30pu7z_wxy4
-    type: move_j
-    label: Pose 3
-    joints_deg:
-    - -100.95
-    - -110.05
-    - -117.79
-    - -39.05
-    - 92.55
-    - -10.32
-    tcp_mm_deg:
-    - -193.98
-    - -490.94
-    - 163.89
-    - -176.48
-    - 1.95
-    - 179.51
-    speed_pct: 30.0
-    gripper_pos_pct: null
-    gripper_force_pct: 50.0
-    gripper_index: 2
-    wait_sec: null
-  - id: step_mx30q0og_6txo
-    type: gripper
-    label: Open (0%)
-    joints_deg: null
-    tcp_mm_deg: null
-    speed_pct: 20.0
-    gripper_pos_pct: 0.0
-    gripper_force_pct: 50.0
-    gripper_index: 2
-    wait_sec: null
-  - id: step_mx30s00a_glzg
-    type: wait
-    label: Wait 0.5s
-    joints_deg: null
-    tcp_mm_deg: null
-    speed_pct: 20.0
-    gripper_pos_pct: null
-    gripper_force_pct: 50.0
-    gripper_index: 2
-    wait_sec: 0.5
-  - id: step_mx30qaft_7kju
-    type: move_j
-    label: Pose 4
-    joints_deg:
-    - -133.04
-    - -92.92
-    - -117.22
-    - -54.91
-    - 92.56
-    - -10.42
-    tcp_mm_deg:
-    - -394.71
-    - -280.22
-    - 287.24
-    - -174.67
-    - 1.61
-    - 147.57
-    speed_pct: 30.0
-    gripper_pos_pct: null
-    gripper_force_pct: 50.0
-    gripper_index: 2
-    wait_sec: null
-  created_at_utc: '2026-11-30T08:43:16.807477+00:00'
-  updated_at_utc: '2026-11-30T08:43:16.807477+00:00'
 - name: take_me_pen
   driver: fairino
   steps:
-  - id: step_mx4ig16x_ykfw
+  - id: step_mx7c08i0_0haj
     type: move_j
     label: Pose 1
     joints_deg:
-    - -155.63
-    - -116.48
-    - -107.33
-    - -44.69
-    - 92.79
-    - -67.42
+    - -129.54
+    - -125.7
+    - -74.26
+    - -65.17
+    - 90.82
+    - -45.28
     tcp_mm_deg:
-    - -568.22
-    - -151.11
-    - 161.47
-    - -176.84
-    - -0.32
-    - -178.19
-    speed_pct: 30.0
+    - -542.35
+    - -499.4
+    - 271.2
+    - -175.99
+    - -2.88
+    - -174.33
+    speed_pct: 80.0
     gripper_pos_pct: null
     gripper_force_pct: 50.0
     gripper_index: 2
@@ -175,7 +42,7 @@ actions:
     - -177.11
     - -1.3
     - 177.37
-    speed_pct: 30.0
+    speed_pct: 80.0
     gripper_pos_pct: null
     gripper_force_pct: 50.0
     gripper_index: 2
@@ -192,14 +59,14 @@ actions:
     wait_sec: null
   - id: step_mx4igp3p_ystp
     type: wait
-    label: Wait 0.5s
+    label: Wait 1.0s
     joints_deg: null
     tcp_mm_deg: null
     speed_pct: 20.0
     gripper_pos_pct: null
     gripper_force_pct: 50.0
     gripper_index: 2
-    wait_sec: 0.5
+    wait_sec: 1.0
   - id: step_mx4ih9oq_ow8l
     type: move_j
     label: Pose 3
@@ -217,21 +84,21 @@ actions:
     - -124.54
     - -16.94
     - -141.59
-    speed_pct: 30.0
+    speed_pct: 80.0
     gripper_pos_pct: null
     gripper_force_pct: 50.0
     gripper_index: 2
     wait_sec: null
   - id: step_mx4ihtqu_fiup
     type: wait
-    label: Wait 3.0s
+    label: Wait 2.0s
     joints_deg: null
     tcp_mm_deg: null
     speed_pct: 20.0
     gripper_pos_pct: null
     gripper_force_pct: 50.0
     gripper_index: 2
-    wait_sec: 3.0
+    wait_sec: 2.0
   - id: step_mx4ihqpk_mifo
     type: gripper
     label: Open (0%)
@@ -244,14 +111,14 @@ actions:
     wait_sec: null
   - id: step_mx4iigjf_61ch
     type: wait
-    label: Wait 0.5s
+    label: Wait 1.0s
     joints_deg: null
     tcp_mm_deg: null
     speed_pct: 20.0
     gripper_pos_pct: null
     gripper_force_pct: 50.0
     gripper_index: 2
-    wait_sec: 0.5
+    wait_sec: 1.0
   - id: step_mx4iijq2_xeb3
     type: move_j
     label: Pose 4
@@ -269,10 +136,235 @@ actions:
     - 178.98
     - 7.24
     - -177.79
-    speed_pct: 30.0
+    speed_pct: 80.0
     gripper_pos_pct: null
     gripper_force_pct: 50.0
     gripper_index: 2
     wait_sec: null
   created_at_utc: '2026-12-01T09:47:38.347012+00:00'
-  updated_at_utc: '2026-12-01T09:47:38.347012+00:00'
+  updated_at_utc: '2026-12-03T09:58:18.841530+00:00'
+- name: say_hello
+  driver: fairino
+  steps:
+  - id: step_mx7cjz2n_xpah
+    type: move_j
+    label: Pose 1
+    joints_deg:
+    - -105.09
+    - -97.36
+    - -108.55
+    - -51.95
+    - -60.64
+    - -40.35
+    tcp_mm_deg:
+    - -273.76
+    - -435.53
+    - 508.11
+    - 9.99
+    - -30.1
+    - -54.95
+    speed_pct: 100.0
+    gripper_pos_pct: null
+    gripper_force_pct: 50.0
+    gripper_index: 2
+    wait_sec: null
+  - id: step_mx7ck7rx_8aku
+    type: move_j
+    label: Pose 2
+    joints_deg:
+    - -91.4
+    - -99.75
+    - -108.37
+    - -39.01
+    - -107.2
+    - -40.3
+    tcp_mm_deg:
+    - -83.65
+    - -475.92
+    - 512.9
+    - -28.24
+    - -2.5
+    - -44.58
+    speed_pct: 100.0
+    gripper_pos_pct: null
+    gripper_force_pct: 50.0
+    gripper_index: 2
+    wait_sec: null
+  - id: step_mx7ckjy2_9pen
+    type: move_j
+    label: Pose 3
+    joints_deg:
+    - -110.9
+    - -104.24
+    - -106.85
+    - -45.67
+    - -57.67
+    - -10.09
+    tcp_mm_deg:
+    - -331.85
+    - -433.61
+    - 466.0
+    - -9.27
+    - -33.55
+    - -24.33
+    speed_pct: 100.0
+    gripper_pos_pct: null
+    gripper_force_pct: 50.0
+    gripper_index: 2
+    wait_sec: null
+  - id: step_mx7ckte5_w9ze
+    type: move_j
+    label: Pose 4
+    joints_deg:
+    - -88.47
+    - -99.07
+    - -107.07
+    - -37.01
+    - -113.66
+    - -10.39
+    tcp_mm_deg:
+    - -48.79
+    - -473.3
+    - 525.96
+    - -31.91
+    - 15.71
+    - -19.1
+    speed_pct: 100.0
+    gripper_pos_pct: null
+    gripper_force_pct: 50.0
+    gripper_index: 2
+    wait_sec: null
+  - id: step_mx7ckw8j_3szm
+    type: move_j
+    label: Pose 5
+    joints_deg:
+    - -109.42
+    - -106.5
+    - -103.42
+    - -43.43
+    - -61.54
+    - -10.35
+    tcp_mm_deg:
+    - -319.3
+    - -456.11
+    - 476.37
+    - -13.34
+    - -30.04
+    - -21.93
+    speed_pct: 100.0
+    gripper_pos_pct: null
+    gripper_force_pct: 50.0
+    gripper_index: 2
+    wait_sec: null
+  - id: step_mx7cqfk7_j1sq
+    type: move_j
+    label: Pose 6
+    joints_deg:
+    - -116.5
+    - -75.27
+    - -103.62
+    - -65.22
+    - 82.49
+    - -10.37
+    tcp_mm_deg:
+    - -291.34
+    - -327.06
+    - 526.24
+    - -155.4
+    - -11.2
+    - 159.69
+    speed_pct: 100.0
+    gripper_pos_pct: null
+    gripper_force_pct: 50.0
+    gripper_index: 2
+    wait_sec: null
+  - id: step_mx7cqkgm_37ou
+    type: move_j
+    label: Pose 7
+    joints_deg:
+    - -76.08
+    - -85.28
+    - -103.55
+    - -63.94
+    - 119.03
+    - -10.35
+    tcp_mm_deg:
+    - 63.86
+    - -478.08
+    - 461.77
+    - -155.84
+    - 23.75
+    - -146.08
+    speed_pct: 100.0
+    gripper_pos_pct: null
+    gripper_force_pct: 50.0
+    gripper_index: 2
+    wait_sec: null
+  - id: step_mx7cqn33_8398
+    type: move_j
+    label: Pose 8
+    joints_deg:
+    - -94.85
+    - -88.15
+    - -110.3
+    - -64.08
+    - 54.67
+    - -10.37
+    tcp_mm_deg:
+    - -199.16
+    - -458.24
+    - 384.17
+    - -178.26
+    - -35.98
+    - -177.43
+    speed_pct: 100.0
+    gripper_pos_pct: null
+    gripper_force_pct: 50.0
+    gripper_index: 2
+    wait_sec: null
+  - id: step_mx7cqsp9_awlm
+    type: move_j
+    label: Pose 9
+    joints_deg:
+    - -77.81
+    - -85.35
+    - -105.1
+    - -63.93
+    - 111.21
+    - -10.3
+    tcp_mm_deg:
+    - 37.04
+    - -481.11
+    - 441.72
+    - -159.98
+    - 17.14
+    - -151.52
+    speed_pct: 100.0
+    gripper_pos_pct: null
+    gripper_force_pct: 50.0
+    gripper_index: 2
+    wait_sec: null
+  - id: step_mx7cqwbn_q7fv
+    type: move_j
+    label: Pose 10
+    joints_deg:
+    - -105.83
+    - -85.39
+    - -125.73
+    - -62.21
+    - 90.35
+    - -10.37
+    tcp_mm_deg:
+    - -206.51
+    - -357.84
+    - 265.55
+    - 176.79
+    - 0.95
+    - 174.51
+    speed_pct: 100.0
+    gripper_pos_pct: null
+    gripper_force_pct: 50.0
+    gripper_index: 2
+    wait_sec: null
+  created_at_utc: '2026-12-03T09:24:48.122090+00:00'
+  updated_at_utc: '2026-12-03T09:33:07.887479+00:00'

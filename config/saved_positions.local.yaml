@@ -1,28 +1,54 @@
 schema_version: 1
 positions:
-- name: p2
+- name: p1
   driver: fairino
   controller_identity: 192.168.58.2
   joints_deg:
-  - -157.2263207766089
-  - -100.764643603032
-  - -107.4029964031559
-  - -43.5617699953589
-  - 92.7189530476485
-  - -40.30372544090346
+  - -137.2033570544554
+  - -99.76390876392327
+  - -112.9287931234529
+  - -55.69785543007425
+  - 89.15416150990097
+  - -40.35963606126238
   tcp_mm_deg:
-  - -550.7637329101562
-  - -126.080238342285
-  - 320.0592956542968
-  - -164.2100830078125
-  - -9.69657802581787
-  - 152.1671600341797
+  - -444.3233032226562
+  - -270.7741394042968
+  - 260.204833984375
+  - -179.320816040039
+  - -1.686744809150696
+  - 173.1346130371093
   units:
     joints: degrees
     tcp_position: millimetres
     tcp_orientation: degrees
-  captured_at_utc: '2026-11-30T06:07:29.685477+00:00'
-  host_telemetry_received_at_utc: '2026-11-30T06:07:29.683385+00:00'
+  captured_at_utc: '2026-12-03T09:00:42.270848+00:00'
+  host_telemetry_received_at_utc: '2026-12-03T09:00:42.267516+00:00'
+  tool_id: 0
+  workobject_id: 0
+  validation_state: unverified
+- name: p2
+  driver: fairino
+  controller_identity: 192.168.58.2
+  joints_deg:
+  - -129.1585367032797
+  - -132.3328241027228
+  - -80.07945447865097
+  - -50.17466932240098
+  - 89.153943958849
+  - -40.32722095451733
+  tcp_mm_deg:
+  - -543.9806518554688
+  - -504.5638122558593
+  - 168.1450805664062
+  - -174.8774261474609
+  - -5.432002544403076
+  - -179.1295318603515
+  units:
+    joints: degrees
+    tcp_position: millimetres
+    tcp_orientation: degrees
+  captured_at_utc: '2026-12-03T09:00:57.736650+00:00'
+  host_telemetry_received_at_utc: '2026-12-03T09:00:57.736650+00:00'
   tool_id: 0
   workobject_id: 0
   validation_state: unverified
@@ -30,25 +56,25 @@ positions:
   driver: fairino
   controller_identity: 192.168.58.2
   joints_deg:
-  - -103.7474860767326
-  - -81.75960125309406
-  - -107.2106812732054
-  - -69.9422281095297
-  - 95.16379176980197
-  - -40.3019850324876
+  - -101.204314279084
+  - -110.7004176980198
+  - -117.0052647354579
+  - -37.91196917543317
+  - 92.12982479888613
+  - -8.940913134282178
   tcp_mm_deg:
-  - -196.774673461914
-  - -414.332275390625
-  - 432.9793701171875
-  - -168.2221221923828
-  - -3.268975019454956
-  - -153.28125
+  - -198.333023071289
+  - -497.0381774902343
+  - 165.1793670654297
+  - -175.338165283203
+  - 1.416982412338257
+  - 177.8757934570312
   units:
     joints: degrees
     tcp_position: millimetres
     tcp_orientation: degrees
-  captured_at_utc: '2026-11-30T06:15:13.934348+00:00'
-  host_telemetry_received_at_utc: '2026-11-30T06:15:13.928487+00:00'
+  captured_at_utc: '2026-12-03T09:01:10.511278+00:00'
+  host_telemetry_received_at_utc: '2026-12-03T09:01:10.494542+00:00'
   tool_id: 0
   workobject_id: 0
   validation_state: unverified
@@ -56,25 +82,25 @@ positions:
   driver: fairino
   controller_identity: 192.168.58.2
   joints_deg:
-  - -133.0128886912129
-  - -80.57329536664604
-  - -78.61751140934406
-  - -45.40029393564356
-  - 92.49400525990097
-  - -40.30372544090346
+  - -131.0246896271658
+  - -103.7688060798267
+  - -104.6638111076732
+  - -18.79031946163366
+  - 94.42455329517327
+  - -37.50558381033416
   tcp_mm_deg:
-  - -367.0994873046875
-  - -250.7967224121093
-  - 763.4199829101562
-  - -120.522232055664
-  - -35.05494308471679
-  - 158.4369201660156
+  - -459.5235595703125
+  - -385.0064392089843
+  - 372.7647399902343
+  - -141.9286346435547
+  - -21.6272850036621
+  - 170.6735382080078
   units:
     joints: degrees
     tcp_position: millimetres
     tcp_orientation: degrees
-  captured_at_utc: '2026-11-30T06:41:22.081366+00:00'
-  host_telemetry_received_at_utc: '2026-11-30T06:41:22.065607+00:00'
+  captured_at_utc: '2026-12-03T09:10:25.485748+00:00'
+  host_telemetry_received_at_utc: '2026-12-03T09:10:25.471619+00:00'
   tool_id: 0
   workobject_id: 0
   validation_state: unverified
@@ -82,25 +108,155 @@ positions:
   driver: fairino
   controller_identity: 192.168.58.2
   joints_deg:
-  - -131.8396358678836
-  - -100.8834264774133
-  - -107.411045792079
-  - -44.51138033725247
-  - 92.76007019647275
-  - -40.30372544090346
+  - -126.362353032178
+  - -92.0532468285891
+  - -102.1510964573019
+  - -10.00038675742574
+  - 99.6061842512376
+  - -37.50645401454208
   tcp_mm_deg:
-  - -442.9654541015625
-  - -349.5139770507812
-  - 316.7276306152343
-  - -165.0267944335937
-  - -8.982147216796875
-  - 177.698501586914
+  - -383.1911315917968
+  - -377.1646118164062
+  - 532.6640625
+  - -117.8474807739258
+  - -30.0689697265625
+  - 168.9764404296875
   units:
     joints: degrees
     tcp_position: millimetres
     tcp_orientation: degrees
-  captured_at_utc: '2026-11-30T08:10:29.033999+00:00'
-  host_telemetry_received_at_utc: '2026-11-30T08:10:29.024496+00:00'
+  captured_at_utc: '2026-12-03T09:10:37.796811+00:00'
+  host_telemetry_received_at_utc: '2026-12-03T09:10:37.782330+00:00'
+  tool_id: 0
+  workobject_id: 0
+  validation_state: unverified
+- name: p6
+  driver: fairino
+  controller_identity: 192.168.58.2
+  joints_deg:
+  - -114.2064704517326
+  - -83.59072845761139
+  - -101.8493531482054
+  - -6.930088760829208
+  - 124.7613948406559
+  - -37.50558381033416
+  tcp_mm_deg:
+  - -224.5978240966797
+  - -391.081817626953
+  - 619.3690795898438
+  - -101.7078857421875
+  - -29.85523605346679
+  - -162.922393798828
+  units:
+    joints: degrees
+    tcp_position: millimetres
+    tcp_orientation: degrees
+  captured_at_utc: '2026-12-03T09:10:43.713805+00:00'
+  host_telemetry_received_at_utc: '2026-12-03T09:10:43.688783+00:00'
+  tool_id: 0
+  workobject_id: 0
+  validation_state: unverified
+- name: p7
+  driver: fairino
+  controller_identity: 192.168.58.2
+  joints_deg:
+  - -94.5513855584777
+  - -83.748670521349
+  - -113.8124854965965
+  - -6.935962639232673
+  - 141.1984645730198
+  - -37.50558381033416
+  tcp_mm_deg:
+  - -57.58970642089843
+  - -427.2215270996093
+  - 522.393310546875
+  - -105.793388366699
+  - -17.31839752197265
+  - -125.9308471679687
+  units:
+    joints: degrees
+    tcp_position: millimetres
+    tcp_orientation: degrees
+  captured_at_utc: '2026-12-03T09:10:51.174716+00:00'
+  host_telemetry_received_at_utc: '2026-12-03T09:10:51.157525+00:00'
+  tool_id: 0
+  workobject_id: 0
+  validation_state: unverified
+- name: p8
+  driver: fairino
+  controller_identity: 192.168.58.2
+  joints_deg:
+  - -91.98885171720298
+  - -87.90193765470298
+  - -122.0737691444925
+  - -17.91184831373762
+  - 141.0059318920173
+  - -37.50514870823019
+  tcp_mm_deg:
+  - -39.15553283691406
+  - -444.1351623535156
+  - 401.128662109375
+  - -117.8624725341797
+  - 2.81486177444458
+  - -121.974021911621
+  units:
+    joints: degrees
+    tcp_position: millimetres
+    tcp_orientation: degrees
+  captured_at_utc: '2026-12-03T09:10:57.413348+00:00'
+  host_telemetry_received_at_utc: '2026-12-03T09:10:57.390373+00:00'
+  tool_id: 0
+  workobject_id: 0
+  validation_state: unverified
+- name: p9
+  driver: fairino
+  controller_identity: 192.168.58.2
+  joints_deg:
+  - -92.40067585860149
+  - -93.80866626701733
+  - -127.2110196859529
+  - -25.03425220451732
+  - 98.43032081528466
+  - -37.50471360612624
+  tcp_mm_deg:
+  - -106.199752807617
+  - -456.3109130859375
+  - 267.5865783691406
+  - -155.944580078125
+  - -8.095035552978516
+  - -144.8323669433593
+  units:
+    joints: degrees
+    tcp_position: millimetres
+    tcp_orientation: degrees
+  captured_at_utc: '2026-12-03T09:11:03.880763+00:00'
+  host_telemetry_received_at_utc: '2026-12-03T09:11:03.844451+00:00'
+  tool_id: 0
+  workobject_id: 0
+  validation_state: unverified
+- name: p10
+  driver: fairino
+  controller_identity: 192.168.58.2
+  joints_deg:
+  - -103.8869363010519
+  - -104.5802715037128
+  - -122.6483214727723
+  - -24.59436397741336
+  - 78.9597192141089
+  - -37.48252339882425
+  tcp_mm_deg:
+  - -238.2313690185547
+  - -459.7598571777343
+  - 211.6178283691406
+  - -171.6522827148437
+  - -19.52443695068359
+  - -159.614776611328
+  units:
+    joints: degrees
+    tcp_position: millimetres
+    tcp_orientation: degrees
+  captured_at_utc: '2026-12-03T09:11:11.274162+00:00'
+  host_telemetry_received_at_utc: '2026-12-03T09:11:11.246143+00:00'
   tool_id: 0
   workobject_id: 0
   validation_state: unverified
