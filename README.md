@@ -2,7 +2,7 @@
 
 Bộ source code khởi đầu cho project điều khiển FR5 không dùng ROS 2. Code và UI dùng tiếng Anh, hướng dẫn tiếng Việt. Mặc định **Mock Mode**, không gửi lệnh tới robot. Fairino Mode chỉ đọc trạng thái. Chưa phải phần mềm điều khiển robot dùng trong sản xuất.
 
-## 1. Kiến trúc
+## 1. Kiến trúc 
 
 ```mermaid
 flowchart TD
