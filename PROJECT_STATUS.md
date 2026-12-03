@@ -33,3 +33,7 @@ Các số liệu lịch sử được trích từ báo cáo từng phase. Bản 
 A1 đã lập baseline audit và bàn giao tài liệu chuẩn bị migration trên `0d6336b`, chờ Project Owner/System Architect đối chiếu R1. Hướng đã thống nhất là giữ backend hiện tại, phát triển ROS2Driver qua restricted gateway trên Jetson. Phase 4.2.2 đã có implementation Devmate trong repo. ROS2Driver ở baseline vẫn là placeholder; các kết quả nghiệm thu cũ được giữ như ghi nhận phía trên.
 
 Windows Mock/Fake regression: Python 92/92; typecheck, lint và build đạt; Vitest 23/24 do một test UI trên baseline tìm nhãn “Simulate 3D” trong thẻ `strong`. Kết quả chi tiết và các gate remote motion nằm trong [báo cáo A1](docs/ros2_migration/A1_ROS2_MIGRATION_PREPARATION_REPORT.md) và [Master Roadmap](MASTER_ROADMAP.md).
+
+## Track A — Checkpoint A2, 03/12/2026
+
+A2 software ownership accepted on Windows Mock/Fake: execution lease spans full Teach Action including Wait and loops; Hand-Guide and legacy paths share arbitration; stale epoch and unknown outcome block dispatch. Python 97/97, Vitest 24/24, typecheck/lint/build PASS. [A2 report](docs/ros2_migration/A2_EXECUTION_OWNERSHIP_REPORT.md). A3 STOP hardening remains pending.

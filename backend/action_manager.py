@@ -205,6 +205,7 @@ class ActionRunner:
         self._stopping = False
         self._thread: Thread | None = None
         self._drag_teach = False
+        self._hand_guide_lease: str | None = None
         self._state: dict[str, Any] = {
             'running': False,
             'state': 'idle',
@@ -227,17 +228,39 @@ class ActionRunner:
         with self._lock:
             if self._state['running'] and enabled:
                 raise RuntimeError('Cannot enable Hand-Guide while an action sequence is running.')
-        rc = self._telemetry.run_serialized(self._service.driver.set_drag_teach, bool(enabled))
+        lease_token = None
+        lease_epoch = self._service.connection_epoch
+        if enabled:
+            lease_token, lease_epoch = self._service.acquire_execution_lease('hand_guide')
+        else:
+            self._service.assert_execution_lease(self._hand_guide_lease, lease_epoch)
+        try:
+            rc = self._telemetry.run_serialized(self._service.driver.set_drag_teach, bool(enabled))
+        except Exception:
+            if lease_token:
+                self._service.release_execution_lease(lease_token, lease_epoch)
+            raise
         if int(rc) != 0:
+            if lease_token:
+                self._service.release_execution_lease(lease_token, lease_epoch)
             raise RuntimeError(f'DragTeachSwitch returned error code {rc}.')
         with self._lock:
             self._drag_teach = bool(enabled)
+            if enabled:
+                self._hand_guide_lease = lease_token
+            else:
+                if self._hand_guide_lease:
+                    self._service.release_execution_lease(self._hand_guide_lease, lease_epoch)
+                self._hand_guide_lease = None
             return self.get_status()
 
     def start(self, name: str, steps: list[ActionStep], loop_count: int = 1) -> dict[str, Any]:
         with self._lock:
             if self._state['running'] or self._stopping:
                 raise RuntimeError('Another Teach Action is already running.')
+            if self._drag_teach:
+                raise RuntimeError('Disable Hand-Guide before starting a Teach Action.')
+            lease_token, epoch = self._service.acquire_execution_lease('teach_action')
             self._stop_event.clear()
             self._state = {
                 'running': True,
@@ -252,7 +275,7 @@ class ActionRunner:
             }
             self._thread = Thread(
                 target=self._run_loop,
-                args=(name, list(steps), int(loop_count), self._service.connection_epoch),
+                args=(name, list(steps), int(loop_count), epoch, lease_token),
                 daemon=True,
                 name='fr5-action-runner',
             )
@@ -292,17 +315,17 @@ class ActionRunner:
             time.sleep(min(0.05, max(0.0, deadline - time.monotonic())))
         return not self._stop_event.is_set()
 
-    def _run_loop(self, name: str, steps: list[ActionStep], loop_count: int, epoch: int) -> None:
+    def _run_loop(self, name: str, steps: list[ActionStep], loop_count: int, epoch: int, lease_token: str) -> None:
         def dispatch_allowed():
             return not self._stop_event.is_set() and self._service.connection_epoch == epoch
 
         def dispatch_step(req):
             if not dispatch_allowed():
                 return None
-            command = self._service.request_motion(req)
+            command = self._service.request_motion(req, lease_token=lease_token, epoch=epoch)
             command_id = command['command_id']
             try:
-                return self._service.approve_motion(command_id, dispatch_allowed)
+                return self._service.approve_motion(command_id, dispatch_allowed, lease_token=lease_token, epoch=epoch)
             except RuntimeError:
                 try:
                     self._service.cancel_motion(command_id, 'Sequence dispatch did not proceed.')
@@ -405,3 +428,5 @@ class ActionRunner:
                 self._state['running'] = False
                 self._state['state'] = 'failed'
                 self._state['message'] = str(exc)
+        finally:
+            self._service.release_execution_lease(lease_token, epoch)

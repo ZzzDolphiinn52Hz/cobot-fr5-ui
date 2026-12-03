@@ -103,6 +103,11 @@ class MotionManager:
         self._lock = RLock()
 
         self._active: MotionCommandRecord | None = None
+        self._lease_token = None
+        self._lease_owner = None
+        self._lease_epoch = None
+        self._lease_release_pending = False
+        self._execution_inhibited = False
         self._deadline_mono: float = 0.0
         self._exec_started_mono: float = 0.0
         self._last_exec_frame: int | None = None
@@ -115,6 +120,54 @@ class MotionManager:
         self._mock_sim_modes: dict[str, str | None] = {}
         self._stationary_report: dict[str, Any] | None = None
         self._history: deque[MotionCommandRecord] = deque(maxlen=max(10, int(history_size)))
+
+    def acquire_execution_lease(self, owner: str, epoch: int) -> str:
+        with self._lock:
+            self._expire_if_needed()
+            if self._execution_inhibited or self._lease_token or self._active:
+                raise MotionConflictError('Execution is already owned or requires reconciliation.')
+            self._lease_token = uuid.uuid4().hex
+            self._lease_owner = owner
+            self._lease_epoch = epoch
+            self._lease_release_pending = False
+            return self._lease_token
+
+    def assert_execution_lease(self, token: str | None, epoch: int) -> None:
+        with self._lock:
+            if self._execution_inhibited:
+                raise MotionConflictError('Execution outcome requires reconciliation.')
+            if self._lease_token is None:
+                if token is not None:
+                    raise MotionConflictError('Execution lease is no longer active.')
+            elif token != self._lease_token or epoch != self._lease_epoch:
+                raise MotionConflictError('Execution is owned by another path or connection generation.')
+
+    def assert_legacy_available(self, epoch: int) -> None:
+        with self._lock:
+            self.assert_execution_lease(None, epoch)
+            self._expire_if_needed()
+            if self._active:
+                raise MotionConflictError('Another motion command is active.')
+
+    def release_execution_lease(self, token: str, epoch: int) -> bool:
+        with self._lock:
+            if token != self._lease_token or epoch != self._lease_epoch:
+                return False
+            if self._execution_inhibited:
+                return False
+            if self._active is not None:
+                self._lease_release_pending = True
+                return False
+            self._lease_token = None
+            self._lease_owner = None
+            self._lease_epoch = None
+            self._lease_release_pending = False
+            return True
+
+    def execution_ownership(self) -> dict[str, Any]:
+        with self._lock:
+            return dict(owner=self._lease_owner, active=self._lease_token is not None,
+                        connection_epoch=self._lease_epoch, execution_inhibited=self._execution_inhibited)
 
     @staticmethod
     def _remaining_ttl(deadline_mono: float) -> float:
@@ -178,8 +231,15 @@ class MotionManager:
                 'state_history': history,
             }
         )
+        if to_state == 'execution_unknown':
+            self._execution_inhibited = True
         self._active = None if to_state in TERMINAL_LIFECYCLE_STATES else updated
         if to_state in TERMINAL_LIFECYCLE_STATES:
+            if self._lease_release_pending and not self._execution_inhibited:
+                self._lease_token = None
+                self._lease_owner = None
+                self._lease_epoch = None
+                self._lease_release_pending = False
             self._history.appendleft(updated)
             self._mock_sim_modes.pop(cmd.command_id, None)
             self._exec_start_joints = None
@@ -604,9 +664,10 @@ class MotionManager:
         )
         return checks
 
-    def request_command(self, req: MotionRequestCreate, status_snap: dict[str, Any]) -> MotionCommandRecord:
+    def request_command(self, req: MotionRequestCreate, status_snap: dict[str, Any], *, lease_token: str | None = None, epoch: int = 0) -> MotionCommandRecord:
         with self._lock:
             self._expire_if_needed()
+            self.assert_execution_lease(lease_token, epoch)
             driver = str(status_snap.get('driver') or 'unknown')
             self._ensure_command_allowed(driver, req.command_type)
 
@@ -695,9 +756,11 @@ class MotionManager:
         status_snap: dict[str, Any],
         executor,
         dispatch_allowed=None,
+        *, lease_token: str | None = None, epoch: int = 0,
     ) -> MotionCommandRecord:
         with self._lock:
             self._expire_if_needed()
+            self.assert_execution_lease(lease_token, epoch)
             if self._active is None or self._active.command_id != command_id:
                 hist = self._find_in_history(command_id)
                 if hist and hist.lifecycle_state == 'expired':
@@ -1158,6 +1221,7 @@ class MotionManager:
             self.refresh_from_status(status_snap)
             caps = self.get_capabilities(status_snap)
             return {
+                'ownership': self.execution_ownership(),
                 'capabilities': caps.model_dump(),
                 'active_command': self._active.model_dump() if self._active else None,
                 'last_command': self._history[0].model_dump() if self._history else None,

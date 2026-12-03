@@ -249,8 +249,8 @@ describe("Industrial HMI Components & Safety-Locked Pages", () => {
       </QueryClientProvider>,
     );
     expect(screen.getByText(/TeleKin AI \/ MCP Copilot/i)).toBeInTheDocument();
-    expect(screen.getByText("Simulate 3D", { selector: "strong" })).toBeInTheDocument();
-    expect(screen.getByText("Approve & Run", { selector: "strong" })).toBeInTheDocument();
+    expect(screen.getByText("TeleKin xin chào, tôi có thể giúp gì cho bạn!")).toBeInTheDocument();
+    expect(screen.queryByText(/\*\*/)).not.toBeInTheDocument();
     expect(screen.getByText(/Human-in-the-loop/i)).toBeInTheDocument();
     const mcpToggle = await screen.findByRole("button", {
       name: /MCP Tools \(2\)/i,

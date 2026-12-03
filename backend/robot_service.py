@@ -5,7 +5,7 @@ from dataclasses import asdict
 from collections import deque
 from threading import RLock
 from interfaces.robot_interface import RobotInterface
-from backend.motion_manager import MotionManager, PhysicalMotionBlockedError
+from backend.motion_manager import MotionManager, PhysicalMotionBlockedError, MotionConflictError
 from backend.motion_models import MotionRequestCreate
 
 log = logging.getLogger(__name__)
@@ -161,6 +161,7 @@ class RobotService:
     def request(self, command, source):
         with self.lock:
             self._expire()
+            self.motion_manager.assert_legacy_available(self.connection_epoch)
             if command not in COMMANDS:
                 raise ValueError('Command not allowed')
             state = self.driver.get_status()
@@ -186,6 +187,7 @@ class RobotService:
                 raise RuntimeError('No matching pending request; it may have expired')
             if not approve:
                 return self._finish('rejected')
+            self.motion_manager.assert_legacy_available(self.connection_epoch)
             try:
                 state = self.driver.get_status()
                 if not (state.connected and not state.stale and state.motion_supported and state.driver == 'mock'):
@@ -271,12 +273,30 @@ class RobotService:
                 report = verifier()
             return self.motion_manager.record_stationary_verification(report)
 
-    def request_motion(self, req: MotionRequestCreate) -> dict:
+    def acquire_execution_lease(self, owner: str) -> tuple[str, int]:
         with self.lock:
-            snap = self._fresh_status_for_motion()
-            return self.motion_manager.request_command(req, snap).model_dump()
+            self._expire()
+            if self.pending:
+                raise MotionConflictError('Legacy command is awaiting operator approval.')
+            return self.motion_manager.acquire_execution_lease(owner, self.connection_epoch), self.connection_epoch
 
-    def approve_motion(self, command_id: str, dispatch_allowed=None) -> dict:
+    def release_execution_lease(self, token: str, epoch: int) -> bool:
+        return self.motion_manager.release_execution_lease(token, epoch)
+
+    def assert_execution_lease(self, token: str | None, epoch: int) -> None:
+        if epoch != self.connection_epoch:
+            raise MotionConflictError('Robot connection changed during execution.')
+        self.motion_manager.assert_execution_lease(token, epoch)
+
+    def request_motion(self, req: MotionRequestCreate, *, lease_token: str | None = None, epoch: int | None = None) -> dict:
+        with self.lock:
+            self._expire()
+            if self.pending:
+                raise MotionConflictError('Legacy command is awaiting operator approval.')
+            snap = self._fresh_status_for_motion()
+            return self.motion_manager.request_command(req, snap, lease_token=lease_token, epoch=self.connection_epoch if epoch is None else epoch).model_dump()
+
+    def approve_motion(self, command_id: str, dispatch_allowed=None, *, lease_token: str | None = None, epoch: int | None = None) -> dict:
         with self.lock:
             snap = self._fresh_status_for_motion()
 
@@ -372,7 +392,7 @@ class RobotService:
                     f'Command {cmd.command_type!r} on driver={active_driver!r} is disabled in Phase 3.2.'
                 )
 
-            record = self.motion_manager.approve_command(command_id, snap, _execute, dispatch_allowed)
+            record = self.motion_manager.approve_command(command_id, snap, _execute, dispatch_allowed, lease_token=lease_token, epoch=self.connection_epoch if epoch is None else epoch)
             post = self._fresh_status_for_motion()
             try:
                 return self.motion_manager.get_command(record.command_id, post)

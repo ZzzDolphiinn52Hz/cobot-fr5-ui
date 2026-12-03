@@ -62,3 +62,7 @@ Ngày 03/12/2026. Đây là roadmap phối hợp; các mốc lịch sử giữ t
 - Critical path remote: A1/R1 joint review → A4 → A5/R2 → R3/R4 → A6 → A7/R5 → R6. A2/A3 and A8/A9 run as dependencies and converge before physical acceptance, even when A7 fake demo is ready.
 - Track B recordings/tracking and documentation can run alongside fake motion work. B5/B9 and approved B11 contracts join Track C before real perception-to-motion. A10 visuals can parallelize after A6. A11 joins plan format from R3.
 - Blockers: hardware interfaces and cancel behavior chưa xác minh R1, production identity/exclusivity design pending, UI baseline Vitest failure và cell acceptance chưa có cho remote mode.
+
+## Checkpoint A2, 03/12/2026
+
+A2 in-process motion ownership reached Mock/Fake software acceptance. See [A2 execution ownership report](docs/ros2_migration/A2_EXECUTION_OWNERSHIP_REPORT.md). A3 STOP race, unknown reconciliation and latency evidence remain open. R1 and physical acceptance remain separate blockers.
