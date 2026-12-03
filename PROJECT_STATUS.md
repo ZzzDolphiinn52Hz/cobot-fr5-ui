@@ -1,6 +1,6 @@
 # Project Status — FAIRINO FR5 Control Center
 
-Cập nhật **02/12/2026**. Phase 3.4 và Phase 4 đã được Project Owner xác nhận hoạt động. Phase 4.1 xử lý approval AI/MCP, phản hồi STOP, điều kiện hoàn thành gripper và nội dung preview 3D.
+Cập nhật **03/12/2026**. Phase 3.4 và Phase 4 đã được Project Owner xác nhận hoạt động. Phase 4.1 xử lý approval AI/MCP, phản hồi STOP, điều kiện hoàn thành gripper và nội dung preview 3D.
 
 ## Tiến độ theo phase
 
@@ -23,17 +23,24 @@ Cập nhật **02/12/2026**. Phase 3.4 và Phase 4 đã được Project Owner x
 
 - Cấu hình mặc định dùng `driver: mock` và `read_only: true`. Physical MoveJ, MoveL, Jog và service controls đều tắt mặc định. Web launcher bind loopback. [Cấu hình mặc định](config/robot_config.yaml)
 - Kế hoạch Internal AI và External MCP đều cần thao tác **Approve & Run**. Backend thực thi snapshot theo plan ID và từ chối kế hoạch hết hạn, đã dùng hoặc thuộc phiên robot trước. Khóa phê duyệt riêng đã được gỡ theo yêu cầu vận hành. Authentication và RBAC diện rộng vẫn thuộc Phase 2.6.
-- Phase 4.1 xác nhận software STOP theo feedback trục và chờ feedback gripper trước khi tiến bước. Phối hợp quyền điều khiển xuyên suốt sequence và xử lý transport khi mất phản hồi vẫn cần rà theo roadmap. Simulation là preview nội suy góc khớp. [Remediation roadmap](POST_PHASE_4_ARCHITECTURE_SAFETY_AUDIT.md#8-remediation-roadmap)
+- Phase 4.1 xác nhận software STOP theo feedback trục và chờ feedback gripper trước khi tiến bước. Phối hợp quyền điều khiển và xử lý transport đã được bổ sung trong A2/A3 ở phần dưới; hardware acceptance riêng vẫn mở. Simulation là preview nội suy góc khớp. [Remediation roadmap](POST_PHASE_4_ARCHITECTURE_SAFETY_AUDIT.md#8-remediation-roadmap)
 - Kết quả kiểm thử phần mềm, xác nhận vận hành do Project Owner cung cấp và chứng nhận functional safety là các mức bằng chứng riêng. Audit sử dụng MockDriver/fake SDK, chưa lặp lại hardware acceptance. [Final assessment](POST_PHASE_4_ARCHITECTURE_SAFETY_AUDIT.md#9-final-assessment)
 
 Các số liệu lịch sử được trích từ báo cáo từng phase. Bản gốc của tám báo cáo từ Phase 2.3 đến 3.4 có trong Git tại commit `2a034a12782808a817fa6789b81d9e14d1088761`. Xem [README](README.md), [API documentation](API_DOCUMENTATION.md) và [FAIRINO motion API reference](FAIRINO_MOTION_API_REFERENCE.md) để tra cứu hướng dẫn và hợp đồng kỹ thuật.
 
 ## Track A — Phase A1, 03/12/2026
 
-A1 đã lập baseline audit và bàn giao tài liệu chuẩn bị migration trên `0d6336b`, chờ Project Owner/System Architect đối chiếu R1. Hướng đã thống nhất là giữ backend hiện tại, phát triển ROS2Driver qua restricted gateway trên Jetson. Phase 4.2.2 đã có implementation Devmate trong repo. ROS2Driver ở baseline vẫn là placeholder; các kết quả nghiệm thu cũ được giữ như ghi nhận phía trên.
+A1 đã được System Architect review tại commit 51cbf8f; joint review với R1 vẫn mở. Hướng đã thống nhất là giữ backend hiện tại, phát triển ROS2Driver qua restricted gateway trên Jetson. Phase 4.2.2 đã có implementation Devmate trong repo. ROS2Driver ở baseline vẫn là placeholder; các kết quả nghiệm thu cũ được giữ như ghi nhận phía trên.
 
 Windows Mock/Fake regression: Python 92/92; typecheck, lint và build đạt; Vitest 23/24 do một test UI trên baseline tìm nhãn “Simulate 3D” trong thẻ `strong`. Kết quả chi tiết và các gate remote motion nằm trong [báo cáo A1](docs/ros2_migration/A1_ROS2_MIGRATION_PREPARATION_REPORT.md) và [Master Roadmap](MASTER_ROADMAP.md).
 
 ## Track A — Checkpoint A2, 03/12/2026
 
 A2 software ownership accepted on Windows Mock/Fake: execution lease spans full Teach Action including Wait and loops; Hand-Guide and legacy paths share arbitration; stale epoch and unknown outcome block dispatch. Python 97/97, Vitest 24/24, typecheck/lint/build PASS. [A2 report](docs/ros2_migration/A2_EXECUTION_OWNERSHIP_REPORT.md). A3 STOP hardening remains pending.
+
+## Track A - Checkpoint A3, 03/12/2026
+
+- Completed: STOP is coordinated outside blocking motion I/O; generation invalidation, late-response STOP, unknown-outcome inhibit and explicit reconciliation are implemented. A2 execution lease remains in place.
+- Tests: Windows Mock/Fake Python 113/113, targeted 29/29, Vitest 24/24, typecheck/lint/build PASS. See [A3 report](docs/ros2_migration/A3_STOP_AND_FAILURE_HARDENING_REPORT.md) and [acceptance](docs/ros2_migration/A2_A3_ACCEPTANCE_REPORT.md).
+- Blockers: R1 controller semantics, company-PC physical STOP/feedback acceptance and System Architect joint review. Software STOP is not a physical Emergency Stop.
+- Next: System Architect reviews the A2 and A3 checkpoints. A4 and physical robot testing remain on hold.

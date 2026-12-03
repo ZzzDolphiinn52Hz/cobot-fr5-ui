@@ -34,6 +34,7 @@ class RobotService:
         self._last_read_duration_ms = None
         self._next_gripper_feedback_at = 0.0
         self.connection_epoch = 0
+        self._status_generation = 0
 
     def _expire(self):
         if self.pending and time.monotonic() >= self.deadline:
@@ -48,8 +49,11 @@ class RobotService:
 
     def connect(self):
         with self.lock:
-            self.driver.connect()
             self.connection_epoch += 1
+            if self.pending:
+                self._finish('cancelled', 'Reconnected')
+            self.motion_manager.on_disconnect(self._stop_callable())
+            self.driver.connect()
             self._last_status = None
             self._last_received_monotonic = None
             self._sample_times.clear()
@@ -61,7 +65,7 @@ class RobotService:
             self.connection_epoch += 1
             if self.pending:
                 self._finish('cancelled', 'Disconnected')
-            self.motion_manager.on_disconnect()
+            self.motion_manager.on_disconnect(self._stop_callable())
             self.driver.disconnect()
             self._last_status = None
             self._last_received_monotonic = None
@@ -110,6 +114,8 @@ class RobotService:
             else:
                 self._sample_times.clear()
             decorated = self._decorate(status, read_duration_ms=duration_ms)
+            self._status_generation += 1
+            decorated['status_generation'] = self._status_generation
             self._read_gripper_feedback(decorated)
             self._last_status = dict(decorated)
             return decorated
@@ -148,7 +154,7 @@ class RobotService:
             except Exception:
                 if self.pending:
                     self._finish('cancelled', 'Status error')
-                self.motion_manager.on_disconnect()
+                self.motion_manager.on_disconnect(self._stop_callable())
                 raise
             self.motion_manager.refresh_from_status(status)
             return dict(
@@ -188,13 +194,27 @@ class RobotService:
             if not approve:
                 return self._finish('rejected')
             self.motion_manager.assert_legacy_available(self.connection_epoch)
+            token = None
+            epoch = self.connection_epoch
             try:
                 state = self.driver.get_status()
                 if not (state.connected and not state.stale and state.motion_supported and state.driver == 'mock'):
                     raise RuntimeError('Mock-only gate or connection check failed')
+                token = self.motion_manager.acquire_execution_lease('legacy', epoch)
+                generation = self.motion_manager.execution_ownership()['generation']
                 getattr(self.driver, self.pending['command'])()
+                if generation != self.motion_manager.execution_ownership()['generation']:
+                    try:
+                        self._stop_callable()()
+                    except Exception:
+                        pass
+                    self.motion_manager.mark_execution_unknown()
+                    return self._finish('failed', 'STOP invalidated legacy execution; reconciliation required.')
             except Exception as exc:
+                if token:
+                    self.motion_manager.release_execution_lease(token, epoch)
                 return self._finish('failed', str(exc))
+            self.motion_manager.release_execution_lease(token, epoch)
             return self._finish('executed', 'Simulation only')
 
     def cancel_pending(self):
@@ -300,99 +320,100 @@ class RobotService:
         with self.lock:
             snap = self._fresh_status_for_motion()
 
-            def _execute(cmd, sim_mode):
-                active_driver = snap.get('driver')
-                if active_driver == 'mock':
-                    if cmd.command_type == 'move_j':
-                        return self.driver.move_joints(
-                            cmd.target.joints_deg,
-                            speed_pct=cmd.requested_speed_pct,
-                            simulate_mode=sim_mode,
-                        )
-                    if cmd.command_type == 'jog':
-                        return self.driver.start_jog(
-                            cmd.target.jog_axis,
-                            cmd.target.jog_direction,
-                            cmd.target.jog_step,
-                            frame=cmd.target.jog_frame or 'joint',
-                            speed_pct=cmd.requested_speed_pct,
-                        )
-                    if cmd.command_type == 'set_speed':
-                        return self.driver.set_speed_override(cmd.requested_speed_pct)
-                    if cmd.command_type == 'activate_gripper':
-                        return self.driver.activate_gripper(index=cmd.target.gripper_index or 2, action=1)
-                    if cmd.command_type == 'reset_gripper':
-                        return self.driver.activate_gripper(index=cmd.target.gripper_index or 2, action=0)
-                    if cmd.command_type == 'set_gripper':
-                        return self.driver.move_gripper(
-                            cmd.target.gripper_pos_pct if cmd.target.gripper_pos_pct is not None else 100.0,
-                            speed_pct=cmd.requested_speed_pct,
-                            force_pct=cmd.target.gripper_force_pct if cmd.target.gripper_force_pct is not None else 50.0,
-                            index=cmd.target.gripper_index or 2,
-                        )
-                    if cmd.command_type in ('move_home', 'open_gripper', 'close_gripper'):
-                        getattr(self.driver, cmd.command_type)()
-                        return 0
-                    if cmd.command_type == 'stop':
-                        self.driver.stop()
-                        return 0
-                elif active_driver == 'fairino':
-                    if cmd.command_type == 'move_j' and self.motion_manager.physical_movej_enabled:
-                        return self.driver.move_joints(
-                            cmd.target.joints_deg,
-                            speed_pct=cmd.requested_speed_pct,
-                            tool_id=cmd.target.tool_id,
-                            workobject_id=cmd.target.workobject_id,
-                        )
-                    if cmd.command_type == 'move_l' and self.motion_manager.physical_movel_enabled:
-                        return self.driver.move_linear(
-                            cmd.target.pose_mm_deg,
-                            speed_pct=cmd.requested_speed_pct,
-                            tool_id=cmd.target.tool_id,
-                            workobject_id=cmd.target.workobject_id,
-                        )
-                    if cmd.command_type == 'jog' and self.motion_manager.physical_jog_enabled:
-                        return self.driver.start_jog(
-                            cmd.target.jog_axis,
-                            cmd.target.jog_direction,
-                            cmd.target.jog_step,
-                            frame=cmd.target.jog_frame or 'joint',
-                            speed_pct=cmd.requested_speed_pct,
-                        )
-                    if cmd.command_type == 'enable' and self.motion_manager.physical_service_controls_enabled:
-                        return self.driver.set_robot_enable(True)
-                    if cmd.command_type == 'disable' and self.motion_manager.physical_service_controls_enabled:
-                        return self.driver.set_robot_enable(False)
-                    if cmd.command_type == 'reset_error' and self.motion_manager.physical_service_controls_enabled:
-                        return self.driver.reset_all_error()
-                    if cmd.command_type == 'activate_gripper' and self.motion_manager.physical_service_controls_enabled:
-                        return self.driver.activate_gripper(index=cmd.target.gripper_index or 2, action=1)
-                    if cmd.command_type == 'reset_gripper' and self.motion_manager.physical_service_controls_enabled:
-                        return self.driver.activate_gripper(index=cmd.target.gripper_index or 2, action=0)
-                    if cmd.command_type == 'set_gripper' and self.motion_manager.physical_service_controls_enabled:
-                        return self.driver.move_gripper(
-                            cmd.target.gripper_pos_pct if cmd.target.gripper_pos_pct is not None else 100.0,
-                            speed_pct=cmd.requested_speed_pct,
-                            force_pct=cmd.target.gripper_force_pct if cmd.target.gripper_force_pct is not None else 50.0,
-                            index=cmd.target.gripper_index or 2,
-                        )
-                    if cmd.command_type == 'open_gripper' and self.motion_manager.physical_service_controls_enabled:
-                        return self.driver.open_gripper()
-                    if cmd.command_type == 'close_gripper' and self.motion_manager.physical_service_controls_enabled:
-                        return self.driver.close_gripper()
-                    if cmd.command_type == 'stop' and (
-                        self.motion_manager.physical_movej_enabled
-                        or self.motion_manager.physical_jog_enabled
-                        or self.motion_manager.physical_movel_enabled
-                        or self.motion_manager.physical_service_controls_enabled
-                    ):
-                        return self.driver.stop()
+        def _execute(cmd, sim_mode):
+            active_driver = snap.get('driver')
+            if active_driver == 'mock':
+                if cmd.command_type == 'move_j':
+                    return self.driver.move_joints(
+                        cmd.target.joints_deg,
+                        speed_pct=cmd.requested_speed_pct,
+                        simulate_mode=sim_mode,
+                    )
+                if cmd.command_type == 'jog':
+                    return self.driver.start_jog(
+                        cmd.target.jog_axis,
+                        cmd.target.jog_direction,
+                        cmd.target.jog_step,
+                        frame=cmd.target.jog_frame or 'joint',
+                        speed_pct=cmd.requested_speed_pct,
+                    )
+                if cmd.command_type == 'set_speed':
+                    return self.driver.set_speed_override(cmd.requested_speed_pct)
+                if cmd.command_type == 'activate_gripper':
+                    return self.driver.activate_gripper(index=cmd.target.gripper_index or 2, action=1)
+                if cmd.command_type == 'reset_gripper':
+                    return self.driver.activate_gripper(index=cmd.target.gripper_index or 2, action=0)
+                if cmd.command_type == 'set_gripper':
+                    return self.driver.move_gripper(
+                        cmd.target.gripper_pos_pct if cmd.target.gripper_pos_pct is not None else 100.0,
+                        speed_pct=cmd.requested_speed_pct,
+                        force_pct=cmd.target.gripper_force_pct if cmd.target.gripper_force_pct is not None else 50.0,
+                        index=cmd.target.gripper_index or 2,
+                    )
+                if cmd.command_type in ('move_home', 'open_gripper', 'close_gripper'):
+                    getattr(self.driver, cmd.command_type)()
+                    return 0
+                if cmd.command_type == 'stop':
+                    self.driver.stop()
+                    return 0
+            elif active_driver == 'fairino':
+                if cmd.command_type == 'move_j' and self.motion_manager.physical_movej_enabled:
+                    return self.driver.move_joints(
+                        cmd.target.joints_deg,
+                        speed_pct=cmd.requested_speed_pct,
+                        tool_id=cmd.target.tool_id,
+                        workobject_id=cmd.target.workobject_id,
+                    )
+                if cmd.command_type == 'move_l' and self.motion_manager.physical_movel_enabled:
+                    return self.driver.move_linear(
+                        cmd.target.pose_mm_deg,
+                        speed_pct=cmd.requested_speed_pct,
+                        tool_id=cmd.target.tool_id,
+                        workobject_id=cmd.target.workobject_id,
+                    )
+                if cmd.command_type == 'jog' and self.motion_manager.physical_jog_enabled:
+                    return self.driver.start_jog(
+                        cmd.target.jog_axis,
+                        cmd.target.jog_direction,
+                        cmd.target.jog_step,
+                        frame=cmd.target.jog_frame or 'joint',
+                        speed_pct=cmd.requested_speed_pct,
+                    )
+                if cmd.command_type == 'enable' and self.motion_manager.physical_service_controls_enabled:
+                    return self.driver.set_robot_enable(True)
+                if cmd.command_type == 'disable' and self.motion_manager.physical_service_controls_enabled:
+                    return self.driver.set_robot_enable(False)
+                if cmd.command_type == 'reset_error' and self.motion_manager.physical_service_controls_enabled:
+                    return self.driver.reset_all_error()
+                if cmd.command_type == 'activate_gripper' and self.motion_manager.physical_service_controls_enabled:
+                    return self.driver.activate_gripper(index=cmd.target.gripper_index or 2, action=1)
+                if cmd.command_type == 'reset_gripper' and self.motion_manager.physical_service_controls_enabled:
+                    return self.driver.activate_gripper(index=cmd.target.gripper_index or 2, action=0)
+                if cmd.command_type == 'set_gripper' and self.motion_manager.physical_service_controls_enabled:
+                    return self.driver.move_gripper(
+                        cmd.target.gripper_pos_pct if cmd.target.gripper_pos_pct is not None else 100.0,
+                        speed_pct=cmd.requested_speed_pct,
+                        force_pct=cmd.target.gripper_force_pct if cmd.target.gripper_force_pct is not None else 50.0,
+                        index=cmd.target.gripper_index or 2,
+                    )
+                if cmd.command_type == 'open_gripper' and self.motion_manager.physical_service_controls_enabled:
+                    return self.driver.open_gripper()
+                if cmd.command_type == 'close_gripper' and self.motion_manager.physical_service_controls_enabled:
+                    return self.driver.close_gripper()
+                if cmd.command_type == 'stop' and (
+                    self.motion_manager.physical_movej_enabled
+                    or self.motion_manager.physical_jog_enabled
+                    or self.motion_manager.physical_movel_enabled
+                    or self.motion_manager.physical_service_controls_enabled
+                ):
+                    return self.driver.stop()
 
-                raise PhysicalMotionBlockedError(
-                    f'Command {cmd.command_type!r} on driver={active_driver!r} is disabled in Phase 3.2.'
-                )
+            raise PhysicalMotionBlockedError(
+                f'Command {cmd.command_type!r} on driver={active_driver!r} is disabled in Phase 3.2.'
+            )
 
-            record = self.motion_manager.approve_command(command_id, snap, _execute, dispatch_allowed, lease_token=lease_token, epoch=self.connection_epoch if epoch is None else epoch)
+        record = self.motion_manager.approve_command(command_id, snap, _execute, dispatch_allowed, lease_token=lease_token, epoch=self.connection_epoch if epoch is None else epoch)
+        with self.lock:
             post = self._fresh_status_for_motion()
             try:
                 return self.motion_manager.get_command(record.command_id, post)
@@ -407,8 +428,17 @@ class RobotService:
         with self.lock:
             return self.motion_manager.cancel_command(command_id, reason=reason).model_dump()
 
+    def reconcile_execution(self) -> dict:
+        with self.lock:
+            snap = self._fresh_status_for_motion()
+            return self.motion_manager.reconcile_execution(snap)
+
     def stop_motion(self) -> dict | None:
         return self.stop_motion_oob()
+
+    def _stop_callable(self):
+        oob_stop = getattr(self.driver, 'stop_out_of_band', None)
+        return oob_stop if callable(oob_stop) else self.driver.stop
 
     def stop_motion_oob(self) -> dict | None:
         """Execute out-of-band software stop WITHOUT blocking on RobotService.lock or telemetry queue."""
@@ -416,17 +446,16 @@ class RobotService:
         if not last_driver:
             # Fallback inspect driver metadata directly without locking
             last_driver = 'fairino' if hasattr(self.driver, 'ip') else 'mock'
-        oob_stop = getattr(self.driver, 'stop_out_of_band', None)
-        stop_fn = oob_stop if callable(oob_stop) else self.driver.stop
+        stop_fn = self._stop_callable()
         res = self.motion_manager.request_stop(last_driver, stop_fn)
-        if res is None:
-            return None
         # Update non-blocking if possible; otherwise return stop_requested cleanly
         if self.lock.acquire(blocking=False):
             try:
+                if self.pending:
+                    self._finish('cancelled', 'Software Stop')
                 post = self._fresh_status_for_motion()
                 self.motion_manager.refresh_from_status(post)
-                return self.motion_manager.get_command(res.command_id, post)
+                return self.motion_manager.get_command(res.command_id, post) if res is not None else None
             finally:
                 self.lock.release()
-        return res.model_dump()
+        return res.model_dump() if res is not None else None

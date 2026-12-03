@@ -201,7 +201,6 @@ class ActionRunner:
         self._telemetry = telemetry_service
         self._lock = RLock()
         self._stop_event = Event()
-        self._stop_lock = RLock()
         self._stopping = False
         self._thread: Thread | None = None
         self._drag_teach = False
@@ -233,7 +232,11 @@ class ActionRunner:
         if enabled:
             lease_token, lease_epoch = self._service.acquire_execution_lease('hand_guide')
         else:
-            self._service.assert_execution_lease(self._hand_guide_lease, lease_epoch)
+            ownership = self._service.motion_manager.execution_ownership()
+            if self._hand_guide_lease and ownership['active']:
+                self._service.assert_execution_lease(self._hand_guide_lease, lease_epoch)
+            else:
+                lease_token, lease_epoch = self._service.acquire_execution_lease('hand_guide_disable')
         try:
             rc = self._telemetry.run_serialized(self._service.driver.set_drag_teach, bool(enabled))
         except Exception:
@@ -249,8 +252,8 @@ class ActionRunner:
             if enabled:
                 self._hand_guide_lease = lease_token
             else:
-                if self._hand_guide_lease:
-                    self._service.release_execution_lease(self._hand_guide_lease, lease_epoch)
+                if self._hand_guide_lease or lease_token:
+                    self._service.release_execution_lease(lease_token or self._hand_guide_lease, lease_epoch)
                 self._hand_guide_lease = None
             return self.get_status()
 
@@ -283,37 +286,38 @@ class ActionRunner:
             return self.get_status()
 
     def stop(self) -> dict[str, Any]:
-        with self._stop_lock:
-            with self._lock:
-                self._stopping = True
-                self._stop_event.set()
-            command = None
-            try:
-                command = self._service.stop_motion_oob()
-                lifecycle = command['lifecycle_state'] if command else None
-                outcome = {
-                    'stopped': 'confirmed',
-                    'cancelled': 'cancelled_pending',
-                    'execution_unknown': 'unknown',
-                }.get(lifecycle, 'requested')
-            except Exception:
+        with self._lock:
+            self._stopping = True
+            self._stop_event.set()
+        command = None
+        try:
+            command = self._service.stop_motion_oob()
+            lifecycle = command['lifecycle_state'] if command else None
+            outcome = {
+                'stopped': 'confirmed',
+                'cancelled': 'cancelled_pending',
+                'execution_unknown': 'unknown',
+            }.get(lifecycle, 'requested')
+            if self._service.motion_manager.execution_ownership()['outcome_unknown']:
                 outcome = 'unknown'
-            finally:
-                with self._lock:
-                    self._stopping = False
-            return {
-                **self.get_status(),
-                'stop_outcome': outcome,
-                'stop_command': command,
-            }
+        except Exception:
+            outcome = 'unknown'
+        finally:
+            with self._lock:
+                self._stopping = False
+        return {
+            **self.get_status(),
+            'stop_outcome': outcome,
+            'stop_command': command,
+        }
 
-    def _sleep_interruptible(self, seconds: float) -> bool:
+    def _sleep_interruptible(self, seconds: float, epoch: int | None = None) -> bool:
         deadline = time.monotonic() + max(0.0, float(seconds))
         while time.monotonic() < deadline:
-            if self._stop_event.is_set():
+            if self._stop_event.is_set() or (epoch is not None and self._service.connection_epoch != epoch):
                 return False
             time.sleep(min(0.05, max(0.0, deadline - time.monotonic())))
-        return not self._stop_event.is_set()
+        return not self._stop_event.is_set() and (epoch is None or self._service.connection_epoch == epoch)
 
     def _run_loop(self, name: str, steps: list[ActionStep], loop_count: int, epoch: int, lease_token: str) -> None:
         def dispatch_allowed():
@@ -360,7 +364,9 @@ class ActionRunner:
                         self._state['message'] = f'Step {idx + 1}/{len(steps)}: {step.label or step.type}'
 
                     if step.type == 'wait':
-                        if not self._sleep_interruptible(float(step.wait_sec or 0.5)):
+                        if not self._sleep_interruptible(float(step.wait_sec or 0.5), epoch):
+                            if self._service.connection_epoch != epoch:
+                                raise RuntimeError('Robot connection changed during the sequence.')
                             break
                         continue
 
@@ -406,14 +412,18 @@ class ActionRunner:
                         ):
                             res = self._telemetry.run_serialized(self._service.settle_unverified_gripper, cmd_id)
                             break
-                        if not self._sleep_interruptible(0.1):
+                        if not self._sleep_interruptible(0.1, epoch):
                             break
                         res = self._telemetry.run_serialized(self._service.get_motion_command, cmd_id)
+                    if self._service.connection_epoch != epoch and not self._stop_event.is_set():
+                        raise RuntimeError('Robot connection changed during the sequence.')
                     if self._stop_event.is_set():
                         break
                     if res['lifecycle_state'] != 'completed':
                         raise RuntimeError(res.get('error_message') or f'{step.type} step {idx + 1} ended in {res["lifecycle_state"]}.')
 
+            if self._service.connection_epoch != epoch and not self._stop_event.is_set():
+                raise RuntimeError('Robot connection changed during the sequence.')
             with self._lock:
                 self._state['running'] = False
                 if self._stop_event.is_set():

@@ -154,6 +154,20 @@ async def cancel_motion_request(
     return MotionCommandResponse(request_id=ctx.request_id, command=cmd)
 
 
+@router.post('/reconcile')
+async def reconcile_execution(
+    container: AppContainer = Depends(get_container),
+    ctx: RequestContext = Depends(get_request_context),
+):
+    unlocked = _any_physical_motion_unlocked(container.config)
+    container.authorizer.authorize_motion_control(ctx, container.config['driver'], physical_unlocked=unlocked)
+    if container.action_runner.get_status()['running']:
+        from backend.motion_manager import MotionConflictError
+        raise MotionConflictError('Stop the active sequence before reconciliation.')
+    ownership = await asyncio.to_thread(container.service.reconcile_execution)
+    return {'request_id': ctx.request_id, 'ownership': ownership}
+
+
 @router.post('/stop', response_model=MotionStopResponse)
 async def stop_motion(
     container: AppContainer = Depends(get_container),

@@ -17,7 +17,7 @@ flowchart LR
   STOP[Software STOP] --> MM
 ```
 
-`MotionManager` now owns one opaque execution lease. `ActionRunner` acquires it before spawning a sequence thread and keeps it through motion, gripper, wait and every loop. The token and connection epoch accompany each command request and approval. Manual and legacy paths cannot dispatch while another path owns execution. Hand-Guide holds a lease until disabled. Existing local approval and AI/MCP proposal checks remain in place. Motion status exposes owner, epoch and inhibit state without exposing the token.
+`MotionManager` now owns one opaque execution lease. `ActionRunner` acquires it before spawning a sequence thread and keeps it through motion, gripper, wait and every loop. The token and connection epoch accompany each command request and approval. Manual and legacy paths cannot dispatch while another path owns execution. Hand-Guide holds a lease until disabled. Existing local approval and AI/MCP proposal checks remain in place. MotionManager status records owner, epoch and inhibit state without exposing the token. The REST response schema exposes this status in A3.
 
 Lease acquisition/release is atomic under the manager lock. A stale token cannot dispatch or release another owner's lease. Disconnect changes `connection_epoch`; a running sequence fails before its next dispatch. Unknown execution outcome inhibits new motion and keeps ownership. Release requested while a command is still active is deferred until a confirmed terminal transition.
 
