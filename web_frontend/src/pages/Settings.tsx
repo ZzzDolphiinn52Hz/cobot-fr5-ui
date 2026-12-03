@@ -31,7 +31,7 @@ export const Settings: React.FC = () => {
           </span>
         </div>
         <p className="mb-3 text-xs text-[#849AAF]">
-          Driver selection, controller IP, and security flags are managed on the Python backend (`config/robot_config.yaml`). No secrets are stored in browser state.
+          Driver selection, ROS 2 Gateway URL, controller IP, and security flags are managed on the Python backend (`config/robot_config.yaml`). No secrets are stored in browser state.
         </p>
 
         <div className="divide-y divide-[#25465D]/55 rounded-xl border border-[#25465D]/75 bg-[#091827] px-3.5 text-xs">

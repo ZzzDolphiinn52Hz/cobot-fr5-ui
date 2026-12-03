@@ -44,3 +44,9 @@ A2 software ownership accepted on Windows Mock/Fake: execution lease spans full 
 - Tests: Windows Mock/Fake Python 113/113, targeted 29/29, Vitest 24/24, typecheck/lint/build PASS. See [A3 report](docs/ros2_migration/A3_STOP_AND_FAILURE_HARDENING_REPORT.md) and [acceptance](docs/ros2_migration/A2_A3_ACCEPTANCE_REPORT.md).
 - Blockers: R1 controller semantics, company-PC physical STOP/feedback acceptance and System Architect joint review. Software STOP is not a physical Emergency Stop.
 - Next: System Architect reviews the A2 and A3 checkpoints. A4 and physical robot testing remain on hold.
+
+## M1 - ROS 2 Gateway connectivity
+
+Read-only ROS2Driver supports Gateway v0.1 REST and WebSocket, fake hardware telemetry, joint-name ordering, radian-to-degree conversion, freshness and disconnection. Configure `driver: ros2` and `ros2.gateway_url` locally; provide `TELEKIN_GATEWAY_TOKEN` through the backend environment. Windows Mock/Fake targeted tests 23/23 and frontend production build PASS. The automated Fake Gateway demo verified data through the REST API and state cache; visual Digital Twin inspection and a real Jetson Gateway connection remain pending. Planning and execution are disabled. See [Gateway contract](docs/ros2_migration/A1_GATEWAY_API_CONTRACT_DRAFT.md).
+
+Frontend targeted telemetry/kinematics Vitest 10/10 PASS. Full Vitest in the isolated worktree: 14/24 passed; 10 UI assertions failed with missing jest-dom matchers in an environment using a shared Windows node_modules junction; cause not verified. Re-run with a clean dependency installation before treating that suite as passed.
