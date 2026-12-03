@@ -202,6 +202,12 @@ describe("Industrial HMI Components & Safety-Locked Pages", () => {
         },
       ],
     });
+    const chat = vi.spyOn(robotApi, "aiChat").mockResolvedValue({
+      request_id: "formatting",
+      reply: "**Status**\n\n- Ready\n- Use `get_robot_status`",
+      tool_calls: [],
+      proposed_plan: null,
+    });
     const execute = vi.spyOn(robotApi, "executeAiPlan");
     const aiCfgSpy = vi.spyOn(robotApi, "getAiConfig").mockResolvedValue({
       request_id: "req-ai-cfg",
@@ -243,6 +249,8 @@ describe("Industrial HMI Components & Safety-Locked Pages", () => {
       </QueryClientProvider>,
     );
     expect(screen.getByText(/TeleKin AI \/ MCP Copilot/i)).toBeInTheDocument();
+    expect(screen.getByText("Simulate 3D", { selector: "strong" })).toBeInTheDocument();
+    expect(screen.getByText("Approve & Run", { selector: "strong" })).toBeInTheDocument();
     expect(screen.getByText(/Human-in-the-loop/i)).toBeInTheDocument();
     const mcpToggle = await screen.findByRole("button", {
       name: /MCP Tools \(2\)/i,
@@ -263,6 +271,14 @@ describe("Industrial HMI Components & Safety-Locked Pages", () => {
     expect(
       await screen.findByText(/Preview chưa đánh giá va chạm/),
     ).toBeInTheDocument();
+    const input = screen.getByPlaceholderText(/FR5/);
+    fireEvent.change(input, { target: { value: "**Status request**" } });
+    fireEvent.submit(input.closest("form")!);
+    expect(await screen.findByText("Status", { selector: "strong" })).toBeInTheDocument();
+    expect(screen.getByText("Ready", { selector: "li" })).toBeInTheDocument();
+    expect(screen.getByText("get_robot_status", { selector: "code" })).toBeInTheDocument();
+    expect(screen.getByText("**Status request**")).toBeInTheDocument();
+    chat.mockRestore();
     expect(execute).not.toHaveBeenCalled();
     aiCfgSpy.mockRestore();
     runnerSpy.mockRestore();

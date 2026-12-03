@@ -37,6 +37,48 @@ interface ChatBubble {
   error?: boolean;
 }
 
+function renderChatInline(text: string) {
+  return text.split(/(`[^`\n]+`|\*\*[^*\n]+\*\*)/).map((part, index) => {
+    if (index % 2 === 0) return part;
+    if (part.startsWith("`")) {
+      return (
+        <code key={index} className="rounded bg-[#0D2032] px-1 text-[0.95em]">
+          {part.slice(1, -1)}
+        </code>
+      );
+    }
+    return <strong key={index}>{part.slice(2, -2)}</strong>;
+  });
+}
+
+function AssistantMessage({ content }: { content: string }) {
+  const blocks = content.replace(/\r\n/g, "\n").split(
+    /(^[\t ]*[-+*][\t ]+.+(?:\n[\t ]*[-+*][\t ]+.+)*|^[\t ]*\d+[.)][\t ]+.+(?:\n[\t ]*\d+[.)][\t ]+.+)*)/m,
+  );
+
+  return (
+    <div className="space-y-2 break-words">
+      {blocks.map((block, index) => {
+        if (!block.trim()) return null;
+        if (index % 2 === 0) {
+          return <p key={index}>{renderChatInline(block.trim())}</p>;
+        }
+        const ordered = /^\s*\d/.test(block);
+        const List = ordered ? "ol" : "ul";
+        return (
+          <List key={index} className={`space-y-1 pl-5 ${ordered ? "list-decimal" : "list-disc"}`}>
+            {block.split("\n").map((line, lineIndex) => (
+              <li key={lineIndex}>
+                {renderChatInline(line.replace(/^\s*(?:[-+*]|\d+[.)])\s+/, ""))}
+              </li>
+            ))}
+          </List>
+        );
+      })}
+    </div>
+  );
+}
+
 const easeInOutCubic = (t: number) =>
   t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
 
@@ -84,7 +126,7 @@ export const AIMCP: React.FC = () => {
       id: "welcome",
       role: "assistant",
       content:
-        "Xin chào! Tôi là trợ lý AI MCP cho robot FAIRINO FR5. Bạn có thể hỏi trạng thái robot, đọc cảm biến lực 6 trục, hoặc yêu cầu ghép chuỗi từ Teach Points / Teach Actions.\nXem kế hoạch bằng **Simulate 3D** trước khi quyết định **Approve & Run**.",
+        "TeleKin xin chào, tôi có thể giúp gì cho bạn!",
     },
   ]);
   const [execFeedback, setExecFeedback] = useState<{
@@ -616,7 +658,9 @@ export const AIMCP: React.FC = () => {
                     : "border border-[#25465D] bg-[#091827] text-[#F1F5F9]"
                   }`}
               >
-                {msg.content}
+                {msg.role === "assistant" && !msg.error
+                  ? <AssistantMessage content={msg.content} />
+                  : msg.content}
               </div>
 
               {/* Read-only MCP tool call chips */}
