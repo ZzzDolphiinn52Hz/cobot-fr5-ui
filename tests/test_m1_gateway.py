@@ -19,6 +19,7 @@ from backend.state_cache import RobotStateCache
 from backend.telemetry_service import HeadlessTelemetryService
 
 app = FastAPI()
+CAPABILITIES = {'telemetry': True, 'planning': False, 'execution': False}
 FRAME = dict(schema_version='0.1', robot_id='fr5_primary', session_id='fake-session',
              sequence=1, timestamp='2026-12-03T00:00:00Z', hardware_mode='fake',
              connected=True, joint_names=['j1', 'j2', 'j3', 'j4', 'j5', 'j6'],
@@ -36,7 +37,7 @@ def health(authorization: str = Header(default='')):
 @app.get('/api/v1/capabilities')
 def capabilities(authorization: str = Header(default='')):
     auth(authorization)
-    return {'telemetry': True, 'planning': False, 'execution': False}
+    return dict(CAPABILITIES)
 
 @app.get('/api/v1/robot/state')
 def state(authorization: str = Header(default='')):
@@ -126,6 +127,24 @@ class GatewayTests(unittest.TestCase):
                 self.assertEqual(payload['driver'], 'ros2')
                 self.assertAlmostEqual(payload['joints_deg'][1], 180)
                 self.assertEqual(client.post('/api/v1/motion/requests', json={'command_type': 'move_home'}).status_code, 403)
+
+    def test_v02_fake_capabilities_allow_telemetry_only(self):
+        cfg = load_config()
+        cfg['driver'] = 'ros2'
+        cfg['ros2'] = {'gateway_url': f'http://127.0.0.1:{self.port}'}
+        with patch.dict(CAPABILITIES, {'planning': True, 'execution': True, 'hardware_mode': 'fake'}):
+            with patch.dict(os.environ, {'TELEKIN_GATEWAY_TOKEN': 'local-test-token'}):
+                driver = make_driver(cfg)
+                try:
+                    driver.connect()
+                    self.assertTrue(driver.get_status().connected)
+                    self.assertFalse(driver.get_status().motion_supported)
+                finally:
+                    driver.disconnect()
+        with patch.dict(CAPABILITIES, {'planning': True, 'execution': True, 'hardware_mode': 'real'}):
+            with patch.dict(os.environ, {'TELEKIN_GATEWAY_TOKEN': 'local-test-token'}):
+                with self.assertRaises(RuntimeError):
+                    make_driver(cfg).connect()
 
     def test_wrong_token_and_wrong_robot_are_rejected(self):
         cfg = load_config()

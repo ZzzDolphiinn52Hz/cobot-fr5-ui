@@ -83,8 +83,16 @@ class ROS2Driver(RobotInterface):
                 capabilities = client.get('/api/v1/capabilities')
                 capabilities.raise_for_status()
                 caps = capabilities.json()
-                if caps.get('telemetry') is not True or caps.get('planning') is not False or caps.get('execution') is not False:
-                    raise ValueError('Gateway capabilities do not match read-only contract.')
+                if caps.get('telemetry') is not True:
+                    raise ValueError('Gateway telemetry is unavailable.')
+                readonly = caps.get('planning') is False and caps.get('execution') is False
+                fake_motion = (
+                    caps.get('planning') is True and caps.get('execution') is True
+                    and caps.get('hardware_mode') == 'fake'
+                )
+                if not (readonly or fake_motion):
+                    raise ValueError('Gateway capabilities are incompatible or not fake.')
+
                 response = client.get('/api/v1/robot/state')
                 response.raise_for_status()
                 initial = response.json()
