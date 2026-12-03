@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { ROS2MotionControl } from './ROS2MotionControl';
 import {
   Activity,
   CheckCircle2,
@@ -92,6 +93,11 @@ const ghostBtn =
   'inline-flex h-8 items-center gap-1.5 rounded-lg border border-[#25465D] bg-[#0D2032] px-3 text-xs font-semibold text-[#F1F5F9] hover:bg-[#19374D] disabled:cursor-not-allowed disabled:text-[#94A3B8]';
 
 export const MotionControl: React.FC = () => {
+  const driver = useRobotStore((s) => s.status.driver);
+  return driver === 'ros2' ? <ROS2MotionControl /> : <ExistingMotionControl />;
+};
+
+const ExistingMotionControl: React.FC = () => {
   const status = useRobotStore((s) => s.status);
   const systemInfo = useRobotStore((s) => s.systemInfo);
   const description = useRobotStore((s) => s.description);

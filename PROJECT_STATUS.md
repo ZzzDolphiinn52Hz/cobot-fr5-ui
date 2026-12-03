@@ -51,6 +51,6 @@ Read-only ROS2Driver supports Gateway v0.1 REST and WebSocket, fake hardware tel
 
 Frontend targeted telemetry/kinematics Vitest 10/10 PASS. Full Vitest in the isolated worktree: 14/24 passed; 10 UI assertions failed with missing jest-dom matchers in an environment using a shared Windows node_modules junction; cause not verified. Re-run with a clean dependency installation before treating that suite as passed.
 
-## M2 - ROS 2 motion control (in progress)
+## M2 - ROS 2 motion control
 
-The ROS2 telemetry adapter accepts v0.1 read-only capabilities and v0.2 planning/execution capabilities only when hardware_mode is fake. It remains read-only. Windows Fake Gateway targeted tests 4/4 PASS. The driver can request and validate fake Gateway joint plans, including session, expiry, joint names and trajectory units; this is not yet exposed through the UI or API. Trajectory preview, operator-approved execution, cancellation, frontend build and end-to-end acceptance remain outstanding; M2 is not complete.
+ROS 2 fake Gateway v0.2 supports planning, trajectory ghost preview, explicit Approve & Execute, execution status and cancellation through the Motion page. MotionManager execution lease prevents conflicting execution; unknown responses inhibit further execution without retry. v0.1 telemetry remains read-only. Windows Fake Gateway targeted tests 35/35 PASS; frontend production build PASS. Jetson Gateway v0.2 fake mode returned a valid seven-point plan. Execute/Cancel were tested with Fake Gateway; live Jetson execution and visual trajectory acceptance remain to be verified by the operator. Physical FR5 motion is outside this phase.

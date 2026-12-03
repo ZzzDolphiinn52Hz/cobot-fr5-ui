@@ -20,6 +20,9 @@ from backend.telemetry_service import HeadlessTelemetryService
 
 app = FastAPI()
 CAPABILITIES = {'telemetry': True, 'planning': False, 'execution': False}
+EXECUTIONS = []
+EXECUTION_FAILURE = {'fail': False}
+EXECUTION_ID = 'e0123456-1234-4234-8234-123456789abc'
 FRAME = dict(schema_version='0.1', robot_id='fr5_primary', session_id='fake-session',
              sequence=1, timestamp='2026-12-03T00:00:00Z', hardware_mode='fake',
              connected=True, joint_names=['j1', 'j2', 'j3', 'j4', 'j5', 'j6'],
@@ -52,6 +55,25 @@ async def plan(request: Request, authorization: str = Header(default='')):
             'joint_names': FRAME['joint_names'], 'expires_at': '2099-01-01T00:00:00Z',
             'trajectory': [{'time_from_start_sec': 0, 'positions_rad': [0, 0, 0, 0, 0, 0]},
                            {'time_from_start_sec': 1, 'positions_rad': body['joint_positions_rad']}]}
+
+@app.post('/api/v1/executions')
+async def execute(request: Request, authorization: str = Header(default='')):
+    auth(authorization)
+    body = await request.json()
+    EXECUTIONS.append(body)
+    if EXECUTION_FAILURE['fail']:
+        raise HTTPException(status_code=503)
+    return {'execution_id': EXECUTION_ID, 'status': 'accepted'}
+
+@app.get('/api/v1/executions/{execution_id}')
+def execution(execution_id: str, authorization: str = Header(default='')):
+    auth(authorization)
+    return {'execution_id': execution_id, 'plan_id': 'fake-plan', 'status': 'executing', 'error': None}
+
+@app.post('/api/v1/executions/{execution_id}/cancel')
+def cancel(execution_id: str, authorization: str = Header(default='')):
+    auth(authorization)
+    return {'execution_id': execution_id, 'status': 'cancelled'}
 
 @app.websocket('/ws/v1/telemetry')
 async def telemetry(ws: WebSocket):
@@ -157,6 +179,45 @@ class GatewayTests(unittest.TestCase):
             with patch.dict(os.environ, {'TELEKIN_GATEWAY_TOKEN': 'local-test-token'}):
                 with self.assertRaises(RuntimeError):
                     make_driver(cfg).connect()
+
+    def test_plan_approve_execute_and_cancel_fake_gateway(self):
+        cfg = load_config()
+        cfg['driver'] = 'ros2'
+        cfg['ros2'] = {'gateway_url': f'http://127.0.0.1:{self.port}'}
+        EXECUTIONS.clear()
+        with patch.dict(CAPABILITIES, {'planning': True, 'execution': True, 'hardware_mode': 'fake'}):
+            with patch.dict(os.environ, {'TELEKIN_GATEWAY_TOKEN': 'local-test-token'}):
+                with TestClient(create_app(config=cfg, start_bridge=False)) as client:
+                    self.assertEqual(client.post('/api/v1/robot/connect').status_code, 200)
+                    plan = client.post('/api/v1/motion/ros2/plans', json={
+                        'joints_deg': [90, 0, 0, 0, 0, 0], 'velocity_scaling': 0.1})
+                    self.assertEqual(plan.status_code, 200, plan.text)
+                    self.assertAlmostEqual(plan.json()['plan']['trajectory'][-1]['positions_deg'][0], 90)
+                    self.assertEqual(EXECUTIONS, [])
+                    execution = client.post('/api/v1/motion/ros2/execute', json={'plan_id': 'fake-plan'})
+                    self.assertEqual(execution.status_code, 200, execution.text)
+                    self.assertEqual(execution.json()['execution']['status'], 'accepted')
+                    self.assertEqual(len(EXECUTIONS), 1)
+                    self.assertEqual(client.post('/api/v1/motion/ros2/execute', json={'plan_id': 'fake-plan'}).status_code, 409)
+                    self.assertEqual(client.get('/api/v1/motion/ros2/execution').json()['execution']['status'], 'executing')
+                    self.assertEqual(client.post('/api/v1/motion/ros2/cancel').json()['execution']['status'], 'cancelled')
+                    self.assertFalse(client.app.state.container.service.motion_manager.execution_ownership()['active'])
+
+    def test_execution_failure_is_unknown_and_never_retried(self):
+        cfg = load_config()
+        cfg['driver'] = 'ros2'
+        cfg['ros2'] = {'gateway_url': f'http://127.0.0.1:{self.port}'}
+        EXECUTIONS.clear()
+        with patch.dict(CAPABILITIES, {'planning': True, 'execution': True, 'hardware_mode': 'fake'}):
+            with patch.dict(EXECUTION_FAILURE, {'fail': True}):
+                with patch.dict(os.environ, {'TELEKIN_GATEWAY_TOKEN': 'local-test-token'}):
+                    with TestClient(create_app(config=cfg, start_bridge=False)) as client:
+                        self.assertEqual(client.post('/api/v1/robot/connect').status_code, 200)
+                        self.assertEqual(client.post('/api/v1/motion/ros2/plans', json={'joints_deg': [0]*6, 'velocity_scaling': 0.1}).status_code, 200)
+                        self.assertEqual(client.post('/api/v1/motion/ros2/execute', json={'plan_id': 'fake-plan'}).status_code, 409)
+                        self.assertEqual(client.get('/api/v1/motion/ros2/execution').json()['execution']['status'], 'unknown')
+                        self.assertEqual(len(EXECUTIONS), 1)
+                        self.assertTrue(client.app.state.container.service.motion_manager.execution_ownership()['execution_inhibited'])
 
     def test_wrong_token_and_wrong_robot_are_rejected(self):
         cfg = load_config()

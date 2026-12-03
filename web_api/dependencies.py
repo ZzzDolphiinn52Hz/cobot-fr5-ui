@@ -106,6 +106,8 @@ class AppContainer:
         self.action_runner = action_runner
         self.ai_assistant = ai_assistant
         self.authorizer = CommandAuthorizer()
+        from backend.ros2_motion import ROS2MotionCoordinator
+        self.ros2_motion = ROS2MotionCoordinator(service)
         self.plan_approvals = PlanApprovalQueue(service.ttl)
         self._stop_generation = 0
         self.started_monotonic = time.monotonic()
