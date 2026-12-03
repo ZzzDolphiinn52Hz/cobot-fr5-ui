@@ -27,3 +27,9 @@ Cập nhật **02/12/2026**. Phase 3.4 và Phase 4 đã được Project Owner x
 - Kết quả kiểm thử phần mềm, xác nhận vận hành do Project Owner cung cấp và chứng nhận functional safety là các mức bằng chứng riêng. Audit sử dụng MockDriver/fake SDK, chưa lặp lại hardware acceptance. [Final assessment](POST_PHASE_4_ARCHITECTURE_SAFETY_AUDIT.md#9-final-assessment)
 
 Các số liệu lịch sử được trích từ báo cáo từng phase. Bản gốc của tám báo cáo từ Phase 2.3 đến 3.4 có trong Git tại commit `2a034a12782808a817fa6789b81d9e14d1088761`. Xem [README](README.md), [API documentation](API_DOCUMENTATION.md) và [FAIRINO motion API reference](FAIRINO_MOTION_API_REFERENCE.md) để tra cứu hướng dẫn và hợp đồng kỹ thuật.
+
+## Track A — Phase A1, 03/12/2026
+
+A1 đã lập baseline audit và bàn giao tài liệu chuẩn bị migration trên `0d6336b`, chờ Project Owner/System Architect đối chiếu R1. Hướng đã thống nhất là giữ backend hiện tại, phát triển ROS2Driver qua restricted gateway trên Jetson. Phase 4.2.2 đã có implementation Devmate trong repo. ROS2Driver ở baseline vẫn là placeholder; các kết quả nghiệm thu cũ được giữ như ghi nhận phía trên.
+
+Windows Mock/Fake regression: Python 92/92; typecheck, lint và build đạt; Vitest 23/24 do một test UI trên baseline tìm nhãn “Simulate 3D” trong thẻ `strong`. Kết quả chi tiết và các gate remote motion nằm trong [báo cáo A1](docs/ros2_migration/A1_ROS2_MIGRATION_PREPARATION_REPORT.md) và [Master Roadmap](MASTER_ROADMAP.md).
