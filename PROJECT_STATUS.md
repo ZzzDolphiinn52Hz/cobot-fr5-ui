@@ -21,6 +21,8 @@ Cập nhật **03/12/2026**. Phase 3.4 và Phase 4 đã được Project Owner x
 
 ## Trạng thái vận hành và việc còn mở
 
+- M3 Vision Integration: đã thêm VisionService mock/offline, REST `/api/v1/vision/objects`, WebSocket `/ws/v1/vision/ws`, trang Vision và marker Digital Twin an toàn theo `base_position_m`. Live Gateway v0.3/Jetson acceptance còn mở; không có Task Planner hoặc Pick & Place.
+
 - Cấu hình mặc định dùng `driver: mock` và `read_only: true`. Physical MoveJ, MoveL, Jog và service controls đều tắt mặc định. Web launcher bind loopback. [Cấu hình mặc định](config/robot_config.yaml)
 - Kế hoạch Internal AI và External MCP đều cần thao tác **Approve & Run**. Backend thực thi snapshot theo plan ID và từ chối kế hoạch hết hạn, đã dùng hoặc thuộc phiên robot trước. Khóa phê duyệt riêng đã được gỡ theo yêu cầu vận hành. Authentication và RBAC diện rộng vẫn thuộc Phase 2.6.
 - Phase 4.1 xác nhận software STOP theo feedback trục và chờ feedback gripper trước khi tiến bước. Phối hợp quyền điều khiển và xử lý transport đã được bổ sung trong A2/A3 ở phần dưới; hardware acceptance riêng vẫn mở. Simulation là preview nội suy góc khớp. [Remediation roadmap](POST_PHASE_4_ARCHITECTURE_SAFETY_AUDIT.md#8-remediation-roadmap)

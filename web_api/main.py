@@ -41,6 +41,8 @@ from web_api.routes.motion import router as motion_router
 from web_api.routes.positions import router as positions_router
 from web_api.routes.robot import router as robot_router
 from web_api.routes.telemetry import router as telemetry_router
+from web_api.routes.vision import router as vision_router, ws_router as vision_ws_router
+from backend.vision_service import VisionService
 from web_api.schemas import ErrorDetail, ErrorResponse
 from web_api.websocket.connection_manager import TelemetryConnectionManager
 from web_api.websocket.telemetry_ws import router as ws_router
@@ -132,6 +134,7 @@ def create_app(
         action_mgr = ActionManager(ROOT / 'config/saved_actions.local.yaml')
         action_runner = ActionRunner(svc, telemetry)
         ai_assistant = AIAssistantService(ROOT / 'config/ai_settings.local.yaml')
+        vision_service = VisionService(fake=os.environ.get('TELEKIN_VISION_MODE', 'fake').lower() == 'fake')
         container = AppContainer(
             config=cfg,
             service=svc,
@@ -143,6 +146,7 @@ def create_app(
             action_manager=action_mgr,
             action_runner=action_runner,
             ai_assistant=ai_assistant,
+            vision_service=vision_service,
         )
         app_instance.state.container = container
         ws_manager.start(asyncio.get_running_loop())
@@ -245,6 +249,8 @@ def create_app(
     app_instance.include_router(positions_router, prefix=api_prefix)
     app_instance.include_router(actions_router, prefix=api_prefix)
     app_instance.include_router(ai_router, prefix=api_prefix)
+    app_instance.include_router(vision_router, prefix=api_prefix)
+    app_instance.include_router(vision_ws_router)
     app_instance.include_router(ws_router)
 
     # Scoped static asset mounts for Three.js URDF/STL loading ONLY (never project root or vendor SDK).
@@ -263,7 +269,7 @@ def create_app(
 
     index_file = dist_dir / 'index.html'
     if index_file.is_file():
-        spa_routes = {'', 'motion', 'positions', 'teach-action', 'gripper', 'ai-mcp', 'settings'}
+        spa_routes = {'', 'motion', 'positions', 'teach-action', 'gripper', 'ai-mcp', 'vision', 'settings'}
 
         @app_instance.get('/{full_path:path}', include_in_schema=False)
         async def serve_web_spa(full_path: str):

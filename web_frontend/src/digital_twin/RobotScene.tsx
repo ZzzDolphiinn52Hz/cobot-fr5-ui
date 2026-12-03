@@ -18,6 +18,17 @@ import { useRobotStore } from '../stores/robotStore';
 import { useUiStore } from '../stores/uiStore';
 import { CameraControls } from './CameraControls';
 import { RobotModel } from './RobotModel';
+import type { VisionSnapshot } from '../types/vision';
+
+function VisionMarkers({ snapshot }: { snapshot: VisionSnapshot | null }) {
+  if (!snapshot || snapshot.stale) return null;
+  return <>{snapshot.objects.filter((o) => o.base_position_m && o.base_position_m.length === 3).map((obj) => {
+    const p = obj.base_position_m!;
+    return <group key={obj.object_id} position={[p[0], p[2], p[1]]}>
+      <mesh><sphereGeometry args={[0.025, 16, 16]} /><meshStandardMaterial color={obj.class_name === 'red' ? '#ef4444' : '#3284FF'} emissive={obj.class_name === 'red' ? '#7f1d1d' : '#123a78'} /></mesh>
+    </group>;
+  })}</>;
+}
 
 interface ErrorBoundaryState {
   hasError: boolean;
@@ -118,10 +129,17 @@ export function RobotScene({
   const [menuOpen, setMenuOpen] = useState(false);
   const [meshesLoaded, setMeshesLoaded] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
+  const [vision, setVision] = useState<VisionSnapshot | null>(null);
   const boundsRef = useRef<THREE.Box3 | null>(null);
 
   const onLoaded = useCallback(() => setMeshesLoaded(true), []);
   const onLoadError = useCallback((msg: string) => setLoadError(msg), []);
+  useEffect(() => {
+    let active = true;
+    const poll = async () => { try { const r = await fetch('/api/v1/vision/objects'); if (r.ok && active) setVision(await r.json()); } catch { /* vision is optional */ } };
+    void poll(); const timer = window.setInterval(() => void poll(), 500);
+    return () => { active = false; window.clearInterval(timer); };
+  }, []);
 
   const poseVisible = backendReachable && connected && !stale && meshesLoaded && !loadError;
   const isMock = driver === 'mock';
@@ -335,6 +353,7 @@ export function RobotScene({
                   ghostJointsDeg={ghostJointsDeg}
                 />
               )}
+              <VisionMarkers snapshot={vision} />
               <CameraControls boundsRef={boundsRef} autoFitSignal={poseVisible} />
             </Canvas>
           </SceneErrorBoundary>
