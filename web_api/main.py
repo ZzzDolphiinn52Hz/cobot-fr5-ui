@@ -42,6 +42,7 @@ from web_api.routes.positions import router as positions_router
 from web_api.routes.robot import router as robot_router
 from web_api.routes.telemetry import router as telemetry_router
 from web_api.routes.vision import router as vision_router, ws_router as vision_ws_router
+from web_api.routes.tasks import router as tasks_router
 from backend.vision_service import VisionService
 from web_api.schemas import ErrorDetail, ErrorResponse
 from web_api.websocket.connection_manager import TelemetryConnectionManager
@@ -250,6 +251,7 @@ def create_app(
     app_instance.include_router(actions_router, prefix=api_prefix)
     app_instance.include_router(ai_router, prefix=api_prefix)
     app_instance.include_router(vision_router, prefix=api_prefix)
+    app_instance.include_router(tasks_router, prefix=api_prefix)
     app_instance.include_router(vision_ws_router)
     app_instance.include_router(ws_router)
 
@@ -269,7 +271,7 @@ def create_app(
 
     index_file = dist_dir / 'index.html'
     if index_file.is_file():
-        spa_routes = {'', 'motion', 'positions', 'teach-action', 'gripper', 'ai-mcp', 'vision', 'settings'}
+        spa_routes = {'', 'motion', 'positions', 'teach-action', 'gripper', 'ai-mcp', 'vision', 'tasks', 'settings'}
 
         @app_instance.get('/{full_path:path}', include_in_schema=False)
         async def serve_web_spa(full_path: str):

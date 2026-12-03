@@ -21,6 +21,8 @@ Cập nhật **03/12/2026**. Phase 3.4 và Phase 4 đã được Project Owner x
 
 ## Trạng thái vận hành và việc còn mở
 
+- M4.1 Task Control: fake-only task plan/preview/approval/execution/cancel với MotionManager ownership; Fake Gateway phục vụ offline tại `tests.fake_m4_gateway`. Trajectory và gripper là mô phỏng; kiểm chứng Gateway Jetson v0.4 còn mở. Fake Gateway offline hiện phát telemetry khớp tĩnh, không mô phỏng chuyển động robot live.
+
 - M3 Vision Integration: đã thêm VisionService mock/offline, REST `/api/v1/vision/objects`, WebSocket `/ws/v1/vision/ws`, trang Vision và marker Digital Twin an toàn theo `base_position_m`. Live Gateway v0.3/Jetson acceptance còn mở; không có Task Planner hoặc Pick & Place.
 
 - Cấu hình mặc định dùng `driver: mock` và `read_only: true`. Physical MoveJ, MoveL, Jog và service controls đều tắt mặc định. Web launcher bind loopback. [Cấu hình mặc định](config/robot_config.yaml)

@@ -110,6 +110,8 @@ class AppContainer:
         self.authorizer = CommandAuthorizer()
         from backend.ros2_motion import ROS2MotionCoordinator
         self.ros2_motion = ROS2MotionCoordinator(service)
+        from backend.task_service import TaskService
+        self.task_service = TaskService(service, self.ros2_motion)
         self.plan_approvals = PlanApprovalQueue(service.ttl)
         self._stop_generation = 0
         self.started_monotonic = time.monotonic()
