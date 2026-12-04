@@ -71,17 +71,23 @@ export const ROS2MotionControl: React.FC = () => {
   };
 
   const active = execution && ['accepted', 'executing', 'cancel_requested', 'unknown'].includes(execution.status);
+  const limits = [[-175,175],[-265,85],[-162,162],[-265,85],[-175,175],[-175,175]];
+  const updateJoint = (index: number, value: string) => { setJoints(joints.map((v, j) => j === index ? value : v)); setPlan(null); clearPreview(); };
   return (
-    <div className="ks-panel space-y-4 overflow-auto p-5 text-[#F1F5F9]">
-      <h2 className="font-brand text-lg font-bold">ROS 2 Motion — Fake Hardware</h2>
-      <p className="text-sm text-[#A5BACB]">Plan a joint target, preview the Gateway trajectory, then approve execution.</p>
-      <div className="grid grid-cols-2 gap-3 md:grid-cols-3">
+    <div className="flex h-full min-h-0 flex-col gap-3 overflow-hidden text-[#F1F5F9]">
+      <section className="shrink-0 rounded-xl border border-[#25465D] bg-[#0D2032] p-3.5 shadow-xs">
+        <div className="mb-3 flex items-center gap-2"><h2 className="text-sm font-bold">Robot Status</h2><span className="rounded-full border border-[#00C9B7]/40 px-2 py-1 text-xs text-[#5EEAD4]">ROS 2 · Fake Hardware</span></div>
+        <div className="grid grid-cols-2 gap-3">{[['Robot state', status.robot_state ?? 'unknown'], ['Robot mode', status.robot_mode ?? 'simulation']].map(([label, value]) => <div key={label} className="rounded-xl border border-[#25465D] bg-[#091827] px-4 py-3"><div className="text-[11px] text-[#849AAF]">{label}</div><div className="text-sm font-bold">{value}</div></div>)}</div>
+      </section>
+      <section className="min-h-0 flex-1 space-y-4 overflow-y-auto rounded-xl border border-[#25465D] bg-[#0D2032] p-4 shadow-xs">
+      <div className="flex items-center justify-between"><h3 className="text-sm font-bold">Joint Sliders</h3><span className="text-xs text-[#A5BACB]">ROS 2 trajectory planning</span></div>
+      <div className="space-y-3">
         {joints.map((value, i) => (
-          <label key={i} className="text-xs">J{i + 1} (deg)
-            <input aria-label={`J${i + 1} target degrees`} type="number" step="0.1" value={value}
-              onChange={(e) => { setJoints(joints.map((v, j) => j === i ? e.target.value : v)); setPlan(null); clearPreview(); }}
-              className="mt-1 block w-full rounded border border-[#25465D] bg-[#091827] p-2 text-sm" />
-          </label>
+          <div key={i} className="flex items-center gap-2.5"><span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[#132B40] font-mono text-xs font-bold">J{i + 1}</span>
+            <input aria-label={`J${i + 1} target degrees`} type="number" step="0.1" value={value} disabled={busy || Boolean(active)} onChange={(e) => updateJoint(i, e.target.value)} className="h-8 w-20 shrink-0 rounded-lg border border-transparent bg-transparent px-1.5 text-right font-mono text-xs font-bold focus:border-[#0D9488]" />
+            <button type="button" aria-label={`Nudge target J${i + 1} minus`} disabled={busy || Boolean(active)} onClick={() => updateJoint(i, String(Math.max(limits[i][0], Number(value) - 5)))} className="h-8 w-8 rounded-lg border border-[#25465D] text-[#A5BACB] disabled:opacity-40">−</button>
+            <input aria-label={`Slider J${i + 1}`} type="range" min={limits[i][0]} max={limits[i][1]} step="0.5" value={Math.max(limits[i][0], Math.min(limits[i][1], Number(value) || 0))} disabled={busy || Boolean(active)} onChange={e => updateJoint(i, e.target.value)} className="h-2 flex-1 accent-[#00C9B7] disabled:opacity-50" />
+            <button type="button" aria-label={`Nudge target J${i + 1} plus`} disabled={busy || Boolean(active)} onClick={() => updateJoint(i, String(Math.min(limits[i][1], Number(value) + 5)))} className="h-8 w-8 rounded-lg border border-[#25465D] text-[#A5BACB] disabled:opacity-40">+</button></div>
         ))}
       </div>
       <label className="block text-xs">Velocity scaling (0–1)
@@ -121,6 +127,8 @@ export const ROS2MotionControl: React.FC = () => {
       <p className="text-sm">Live robot: {status.connected ? (status.stale ? 'stale' : 'connected') : 'disconnected'} · {status.robot_state ?? 'unknown'}</p>
       <p className="font-mono text-xs">Live joints: {(status.joints_deg ?? []).map((v) => v.toFixed(2)).join(', ')} deg</p>
       {message && <p role="status" className="text-sm text-[#A5BACB]">{message}</p>}
+      <p className="text-xs text-[#849AAF]">MoveL, jog, servo, gripper and physical controls are unavailable in ROS 2 mode.</p>
+      </section>
     </div>
   );
 };
