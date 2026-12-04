@@ -2,6 +2,7 @@
 from urllib.parse import quote
 
 import httpx
+from backend.motion_manager import MotionConflictError
 
 
 class TaskGatewayClient:
@@ -19,7 +20,9 @@ class TaskGatewayClient:
                 raise ValueError('Invalid response')
             return data
         except Exception as exc:
-            raise RuntimeError(f'Task Gateway request failed ({type(exc).__name__}).') from None
+            if isinstance(exc, httpx.HTTPStatusError):
+                raise MotionConflictError(f'Task Gateway rejected request (HTTP {exc.response.status_code}).') from None
+            raise MotionConflictError(f'Task Gateway unavailable ({type(exc).__name__}).') from None
 
     def plan(self, body):
         return self.request('POST', '/api/v1/tasks/plans', body)
