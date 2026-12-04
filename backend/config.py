@@ -1,4 +1,5 @@
 from pathlib import Path
+import os
 import yaml
 from drivers.mock_driver import MockDriver
 from drivers.ros2_driver import ROS2Driver
@@ -53,6 +54,8 @@ def load_config(path=None):
     path = Path(path) if path is not None else path
     with open(path, encoding='utf-8') as f:
         cfg = yaml.safe_load(f)
+    if os.environ.get('TELEKIN_DRIVER') == 'ros2':
+        cfg['driver'] = 'ros2'
     if cfg['driver'] not in ('mock', 'fairino', 'ros2'):
         raise ValueError('Only mock, fairino and ros2 are supported')
 
@@ -141,7 +144,7 @@ def is_physical_service_controls_unlocked(cfg) -> bool:
 def make_driver(cfg):
     if cfg['driver'] == 'ros2':
         opts = cfg.get('ros2') or {}
-        return ROS2Driver(opts.get('gateway_url', 'http://127.0.0.1:8081'), robot_id=opts.get('robot_id', 'fr5_primary'), stale_after_sec=(cfg.get('app') or {}).get('stale_after_sec', 3.0))
+        return ROS2Driver(os.environ.get('TELEKIN_GATEWAY_URL') or opts.get('gateway_url', 'http://127.0.0.1:8081'), robot_id=opts.get('robot_id', 'fr5_primary'), stale_after_sec=(cfg.get('app') or {}).get('stale_after_sec', 3.0))
     if cfg['driver'] == 'mock':
         return MockDriver(cfg['mock']['home_joints_deg'])
     if cfg['driver'] == 'fairino':

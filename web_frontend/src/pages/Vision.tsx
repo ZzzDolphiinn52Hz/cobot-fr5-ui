@@ -21,7 +21,7 @@ export const Vision: React.FC = () => {
   }, []);
   return <div className="space-y-4 p-1">
     <div className="ks-panel flex items-center justify-between p-4">
-      <div className="flex items-center gap-3"><Camera className="h-5 w-5 text-[#00C9B7]" /><div><h2 className="font-brand text-lg font-bold">Vision Objects</h2><p className="text-xs text-[#A5BACB]">Offline mock vision · Simulation only</p></div></div>
+      <div className="flex items-center gap-3"><Camera className="h-5 w-5 text-[#00C9B7]" /><div><h2 className="font-brand text-lg font-bold">Vision Objects</h2><p className="text-xs text-[#A5BACB]">{snapshot?.simulation ? 'Offline mock vision · Simulation only' : 'Jetson vision · camera coordinates'}</p></div></div>
       <span className={`rounded-full border px-3 py-1 text-xs font-semibold ${snapshot && !snapshot.stale ? 'border-[#00C9B7]/50 text-[#5EEAD4]' : 'border-amber-400/50 text-amber-200'}`}>{snapshot && !snapshot.stale ? 'Fresh' : 'Stale / unavailable'}</span>
     </div>
     {error && <div className="ks-panel flex gap-2 p-4 text-sm text-red-200"><CircleAlert className="h-4 w-4" />{error}</div>}

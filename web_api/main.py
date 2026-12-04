@@ -44,6 +44,7 @@ from web_api.routes.telemetry import router as telemetry_router
 from web_api.routes.vision import router as vision_router, ws_router as vision_ws_router
 from web_api.routes.tasks import router as tasks_router
 from backend.vision_service import VisionService
+from backend.vision_client import VisionClient
 from web_api.schemas import ErrorDetail, ErrorResponse
 from web_api.websocket.connection_manager import TelemetryConnectionManager
 from web_api.websocket.telemetry_ws import router as ws_router
@@ -135,7 +136,9 @@ def create_app(
         action_mgr = ActionManager(ROOT / 'config/saved_actions.local.yaml')
         action_runner = ActionRunner(svc, telemetry)
         ai_assistant = AIAssistantService(ROOT / 'config/ai_settings.local.yaml')
-        vision_service = VisionService(fake=os.environ.get('TELEKIN_VISION_MODE', 'fake').lower() == 'fake')
+        vision_service = VisionClient(svc.driver, app_cfg['stale_after_sec']) if cfg['driver'] == 'ros2' else VisionService(fake=True)
+        if isinstance(vision_service, VisionClient):
+            vision_service.start()
         container = AppContainer(
             config=cfg,
             service=svc,
@@ -164,6 +167,8 @@ def create_app(
         finally:
             container.stop_control()
             telemetry.stop()
+            if isinstance(vision_service, VisionClient):
+                vision_service.close()
             await ws_manager.close_all()
             if bridge is not None:
                 bridge.close()

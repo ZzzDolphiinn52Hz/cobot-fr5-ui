@@ -21,6 +21,8 @@ Cập nhật **03/12/2026**. Phase 3.4 và Phase 4 đã được Project Owner x
 
 ## Trạng thái vận hành và việc còn mở
 
+- M4.1 live integration (04/12/2026): Windows Ethernet 3 `192.168.10.1/24` reached Jetson `192.168.10.2:8081` with environment bearer token. Gateway health reports version `0.2`, fake hardware; M2 plan succeeded (38 points), and Windows TeleKin served fresh ROS2 joint telemetry plus live Vision v0.3 (3 camera-frame objects, calibration unavailable, no base coordinates). Task plan v0.4 with `virtual_red_01` returned HTTP 422 `Joint feedback is stale` from Jetson; execution, stage progress and cancel on Jetson remain unverified until Gateway joint feedback is fresh. Windows ROS2 launch may use `TELEKIN_DRIVER=ros2` and `TELEKIN_GATEWAY_URL`; Vision now streams Gateway snapshots via backend. No physical FR5 command was sent.
+
 - M4.1 Task Control: fake-only task plan/preview/approval/execution/cancel với MotionManager ownership; Fake Gateway phục vụ offline tại `tests.fake_m4_gateway`. Trajectory và gripper là mô phỏng; kiểm chứng Gateway Jetson v0.4 còn mở. Fake Gateway offline hiện phát telemetry khớp tĩnh, không mô phỏng chuyển động robot live.
 
 - M3 Vision Integration: đã thêm VisionService mock/offline, REST `/api/v1/vision/objects`, WebSocket `/ws/v1/vision/ws`, trang Vision và marker Digital Twin an toàn theo `base_position_m`. Live Gateway v0.3/Jetson acceptance còn mở; không có Task Planner hoặc Pick & Place.

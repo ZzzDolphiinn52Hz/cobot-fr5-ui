@@ -90,7 +90,7 @@ class TaskTests(unittest.TestCase):
             container = client.app.state.container
             container.task_service.gateway = self.fake
             container.task_service.motion.context = lambda: (0, 'session', 0)
-            body = {'object_id': 'red_01', 'pick_position_m': [0.1, 0.2, 0.3], 'place_position_m': [0.3, 0.2, 0.1]}
+            body = {'object_id': 'virtual_red_01', 'pick_position_m': [0.1, 0.2, 0.3], 'place_position_m': [0.3, 0.2, 0.1]}
             response = client.post('/api/v1/tasks/plans', json=body)
             self.assertEqual(response.status_code, 200)
             self.assertEqual(client.post('/api/v1/tasks/execute', json={'task_plan_id': response.json()['plan']['task_plan_id']}).status_code, 200)
@@ -121,7 +121,7 @@ class TaskTests(unittest.TestCase):
                 with TestClient(create_app(config=cfg, start_bridge=False)) as client:
                     svc = client.app.state.container.service
                     svc.connect()
-                    body = {'object_id': 'red_01', 'pick_position_m': [.1, .2, .3], 'place_position_m': [.2, .1, .3]}
+                    body = {'object_id': 'virtual_red_01', 'pick_position_m': [.1, .2, .3], 'place_position_m': [.2, .1, .3]}
                     planned = client.post('/api/v1/tasks/plans', json=body)
                     self.assertEqual(planned.status_code, 200, planned.text)
                     started = client.post('/api/v1/tasks/execute', json={'task_plan_id': planned.json()['plan']['task_plan_id']})

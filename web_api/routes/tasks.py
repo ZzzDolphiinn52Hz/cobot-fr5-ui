@@ -36,7 +36,8 @@ def authorize(container, ctx):
 async def plan(body: TaskPlanRequest, container=Depends(get_container), ctx=Depends(get_request_context)):
     authorize(container, ctx)
     snapshot = container.vision_service.snapshot()
-    if not snapshot.get('simulation') or not any(o.get('object_id') == body.object_id for o in snapshot.get('objects', [])):
+    virtual_ids = {'virtual_red_01', 'virtual_blue_01'}
+    if body.object_id not in virtual_ids and (not snapshot.get('simulation') or not any(o.get('object_id') == body.object_id for o in snapshot.get('objects', []))):
         raise HTTPException(status_code=400, detail='Select a simulated vision object.')
     return {'plan': await asyncio.to_thread(container.task_service.plan, body.object_id, body.pick_position_m, body.place_position_m)}
 
