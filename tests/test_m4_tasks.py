@@ -82,6 +82,16 @@ class TaskTests(unittest.TestCase):
             with self.assertRaises(MotionConflictError):
                 self.plan()
 
+    def test_gateway_snake_case_stage_names(self):
+        original = self.fake.plan
+        def snake_plan(body):
+            data = original(body)
+            for stage in data['stages']:
+                stage['name'] = stage['name'].lower().replace('-', '_')
+            return data
+        with patch.object(self.fake, 'plan', side_effect=snake_plan):
+            self.assertEqual(self.plan()['stages'][0]['name'], 'Pre-grasp')
+
     def test_api_plan_execute_complete_and_cancel(self):
         cfg = load_config()
         cfg['driver'] = 'ros2'

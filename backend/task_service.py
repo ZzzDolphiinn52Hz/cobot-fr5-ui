@@ -33,9 +33,12 @@ class TaskService:
             if data['status'] != 'planned' or data['session_id'] != context[1] or not isinstance(data['task_plan_id'], str) or not data['task_plan_id'] or len(data['task_plan_id']) > 128:
                 raise ValueError()
             stages = data['stages']
-            if not isinstance(stages, list) or [s['name'] for s in stages] != STAGES:
+            if not isinstance(stages, list) or len(stages) != len(STAGES):
                 raise ValueError()
-            for stage in stages:
+            for stage, display_name in zip(stages, STAGES):
+                if not isinstance(stage, dict) or str(stage.get('name', '')).lower().replace('-', '_').replace(' ', '_') != display_name.lower().replace('-', '_').replace(' ', '_'):
+                    raise ValueError()
+                stage['name'] = display_name
                 trajectory = stage['trajectory']
                 if not isinstance(trajectory, list) or (stage['name'] in ('Grasp', 'Release') and trajectory):
                     raise ValueError()
