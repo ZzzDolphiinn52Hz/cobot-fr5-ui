@@ -1,4 +1,5 @@
 import { create } from 'zustand';
+import type { VisionSource } from '../types/vision';
 
 export type CameraPreset = 'iso' | 'front' | 'side' | 'top';
 
@@ -59,6 +60,8 @@ interface UiState extends UiPreferences {
   trailClearNonce: number;
   fullscreenViewport: boolean;
   ghostJointsDeg: number[] | null;
+  /** 'simulated' makes the Digital Twin render the Gateway v0.5 simulated registry. Not persisted. */
+  taskVisionSource: VisionSource;
   errorAlert: { id: number; message: string } | null;
   renderFps: number;
   trailCount: number;
@@ -69,6 +72,7 @@ interface UiState extends UiPreferences {
   clearTrail: () => void;
   setFullscreenViewport: (full: boolean) => void;
   setGhostJointsDeg: (joints: number[] | null) => void;
+  setTaskVisionSource: (source: VisionSource) => void;
   showErrorAlert: (message: string) => void;
   clearErrorAlert: () => void;
   setRenderMetrics: (renderFps: number, trailCount: number) => void;
@@ -83,6 +87,7 @@ export const useUiStore = create<UiState>((set, get) => ({
   trailClearNonce: 0,
   fullscreenViewport: false,
   ghostJointsDeg: null,
+  taskVisionSource: 'real',
   errorAlert: null,
   renderFps: 0,
   trailCount: 0,
@@ -152,6 +157,7 @@ export const useUiStore = create<UiState>((set, get) => ({
   clearTrail: () => set((s) => ({ trailClearNonce: s.trailClearNonce + 1 })),
   setFullscreenViewport: (fullscreenViewport) => set({ fullscreenViewport }),
   setGhostJointsDeg: (ghostJointsDeg) => set({ ghostJointsDeg }),
+  setTaskVisionSource: (taskVisionSource) => set({ taskVisionSource }),
   showErrorAlert: (message) => {
     const clean = message.trim();
     if (!clean) return;

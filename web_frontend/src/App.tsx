@@ -9,6 +9,8 @@ import { TeachPoints } from './pages/TeachPoints';
 import { TeachAction } from './pages/TeachAction';
 import { AIMCP } from './pages/AIMCP';
 import { Settings } from './pages/Settings';
+import { Vision } from './pages/Vision';
+import { TaskControl } from './pages/TaskControl';
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -26,6 +28,8 @@ const ROUTE_TITLES: Record<string, string> = {
   '/teach-action': 'Teach Action',
   '/ai-mcp': 'AI / MCP',
   '/settings': 'Settings',
+  '/vision': 'Vision',
+  '/tasks': 'Task Control',
 };
 
 const AppRoutes: React.FC = () => {
@@ -44,6 +48,8 @@ const AppRoutes: React.FC = () => {
         <Route path="/gripper" element={<Navigate to="/motion" replace />} />
         <Route path="/ai-mcp" element={<AIMCP />} />
         <Route path="/settings" element={<Settings />} />
+        <Route path="/vision" element={<Vision />} />
+        <Route path="/tasks" element={<TaskControl />} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
     </AppShell>

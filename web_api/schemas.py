@@ -279,6 +279,7 @@ class MotionCapabilitiesResponse(BaseModel):
 
 class MotionStatusResponse(BaseModel):
     request_id: str
+    ownership: dict[str, Any] = Field(default_factory=dict)
     capabilities: MotionCapabilitiesModel
     active_command: MotionCommandRecord | None = None
     last_command: MotionCommandRecord | None = None

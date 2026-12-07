@@ -26,7 +26,7 @@ export const Header: React.FC<HeaderProps> = ({
 
   const isMock = status.driver === 'mock';
   const supervisedUnlocked = !isMock && Boolean(systemInfo?.physical_motion_enabled && !systemInfo?.read_only);
-  const modePillLabel = isMock
+  const modePillLabel = status.driver === 'ros2' ? 'ROS 2 - READ ONLY' : isMock
     ? 'MOCK - NO PHYSICAL MOTION'
     : supervisedUnlocked
       ? 'FAIRINO - LIVE'

@@ -2,7 +2,9 @@
 from __future__ import annotations
 
 import asyncio
-from fastapi import APIRouter, Depends, status
+from fastapi import APIRouter, Depends, HTTPException, status
+from pydantic import BaseModel, ConfigDict, Field, field_validator
+import math
 
 from backend.config import (
     is_physical_jog_unlocked,
@@ -23,6 +25,62 @@ from web_api.schemas import (
 )
 
 router = APIRouter(prefix='/motion', tags=['motion'])
+
+
+class ROS2PlanRequest(BaseModel):
+    model_config = ConfigDict(extra='forbid')
+    joints_deg: list[float] = Field(min_length=6, max_length=6)
+    velocity_scaling: float = Field(gt=0, le=1)
+
+    @field_validator('joints_deg')
+    @classmethod
+    def finite_joints(cls, values):
+        if not all(math.isfinite(v) for v in values):
+            raise ValueError('Joint angles must be finite.')
+        return values
+
+
+class ROS2ExecuteRequest(BaseModel):
+    model_config = ConfigDict(extra='forbid')
+    plan_id: str = Field(min_length=1, max_length=128)
+
+
+def _authorize_ros2(container, ctx):
+    if not ctx.is_localhost or container.config['driver'] != 'ros2':
+        raise HTTPException(status_code=403, detail='ROS 2 fake motion is restricted to localhost.')
+
+
+@router.post('/ros2/plans')
+async def ros2_plan(body: ROS2PlanRequest, container: AppContainer = Depends(get_container),
+                    ctx: RequestContext = Depends(get_request_context)):
+    _authorize_ros2(container, ctx)
+    plan = await asyncio.to_thread(container.ros2_motion.plan, body.joints_deg, body.velocity_scaling)
+    return {'request_id': ctx.request_id, 'plan': plan}
+
+
+@router.post('/ros2/execute')
+async def ros2_execute(body: ROS2ExecuteRequest, container: AppContainer = Depends(get_container),
+                       ctx: RequestContext = Depends(get_request_context)):
+    _authorize_ros2(container, ctx)
+    execution = await asyncio.to_thread(container.ros2_motion.execute, body.plan_id)
+    return {'request_id': ctx.request_id, 'execution': execution}
+
+
+@router.get('/ros2/execution')
+async def ros2_execution(container: AppContainer = Depends(get_container),
+                         ctx: RequestContext = Depends(get_request_context)):
+    _authorize_ros2(container, ctx)
+    execution = await asyncio.to_thread(container.ros2_motion.status)
+    return {'request_id': ctx.request_id, 'execution': execution}
+
+
+@router.post('/ros2/cancel')
+async def ros2_cancel(container: AppContainer = Depends(get_container),
+                      ctx: RequestContext = Depends(get_request_context)):
+    _authorize_ros2(container, ctx)
+    execution = await asyncio.to_thread(container.ros2_motion.cancel)
+    return {'request_id': ctx.request_id, 'execution': execution}
+
 
 
 @router.get('/capabilities', response_model=MotionCapabilitiesResponse)
@@ -152,6 +210,20 @@ async def cancel_motion_request(
         container.telemetry_service.run_serialized, container.service.cancel_motion, command_id, reason
     )
     return MotionCommandResponse(request_id=ctx.request_id, command=cmd)
+
+
+@router.post('/reconcile')
+async def reconcile_execution(
+    container: AppContainer = Depends(get_container),
+    ctx: RequestContext = Depends(get_request_context),
+):
+    unlocked = _any_physical_motion_unlocked(container.config)
+    container.authorizer.authorize_motion_control(ctx, container.config['driver'], physical_unlocked=unlocked)
+    if container.action_runner.get_status()['running']:
+        from backend.motion_manager import MotionConflictError
+        raise MotionConflictError('Stop the active sequence before reconciliation.')
+    ownership = await asyncio.to_thread(container.service.reconcile_execution)
+    return {'request_id': ctx.request_id, 'ownership': ownership}
 
 
 @router.post('/stop', response_model=MotionStopResponse)

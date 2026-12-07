@@ -103,6 +103,22 @@ class MotionManager:
         self._lock = RLock()
 
         self._active: MotionCommandRecord | None = None
+        self._lease_token = None
+        self._lease_owner = None
+        self._lease_epoch = None
+        self._lease_release_pending = False
+        self._execution_inhibited = False
+        self._unknown_outcome = False
+        self._execution_generation = 0
+        self._dispatch_inflight = False
+        self._late_stop_fn = None
+        self._late_stop_inflight = False
+        self._stop_call_inflight = False
+        self._stop_without_command = False
+        self._stop_requested_at_utc = None
+        self._reconcile_candidate_frame = None
+        self._last_seen_status_generation = 0
+        self._stop_status_generation = 0
         self._deadline_mono: float = 0.0
         self._exec_started_mono: float = 0.0
         self._last_exec_frame: int | None = None
@@ -115,6 +131,56 @@ class MotionManager:
         self._mock_sim_modes: dict[str, str | None] = {}
         self._stationary_report: dict[str, Any] | None = None
         self._history: deque[MotionCommandRecord] = deque(maxlen=max(10, int(history_size)))
+
+    def acquire_execution_lease(self, owner: str, epoch: int) -> str:
+        with self._lock:
+            self._expire_if_needed()
+            if self._execution_inhibited or self._lease_token or self._active:
+                raise MotionConflictError('Execution is already owned or requires reconciliation.')
+            self._lease_token = uuid.uuid4().hex
+            self._lease_owner = owner
+            self._lease_epoch = epoch
+            self._lease_release_pending = False
+            return self._lease_token
+
+    def assert_execution_lease(self, token: str | None, epoch: int) -> None:
+        with self._lock:
+            if self._execution_inhibited:
+                raise MotionConflictError('Execution outcome requires reconciliation.')
+            if self._lease_token is None:
+                if token is not None:
+                    raise MotionConflictError('Execution lease is no longer active.')
+            elif token != self._lease_token or epoch != self._lease_epoch:
+                raise MotionConflictError('Execution is owned by another path or connection generation.')
+
+    def assert_legacy_available(self, epoch: int) -> None:
+        with self._lock:
+            self.assert_execution_lease(None, epoch)
+            self._expire_if_needed()
+            if self._active:
+                raise MotionConflictError('Another motion command is active.')
+
+    def release_execution_lease(self, token: str, epoch: int) -> bool:
+        with self._lock:
+            if token != self._lease_token or epoch != self._lease_epoch:
+                return False
+            if self._execution_inhibited:
+                return False
+            if self._active is not None:
+                self._lease_release_pending = True
+                return False
+            self._lease_token = None
+            self._lease_owner = None
+            self._lease_epoch = None
+            self._lease_release_pending = False
+            return True
+
+    def execution_ownership(self) -> dict[str, Any]:
+        with self._lock:
+            return dict(owner=self._lease_owner, active=self._lease_token is not None,
+                        connection_epoch=self._lease_epoch, execution_inhibited=self._execution_inhibited,
+                        generation=self._execution_generation, outcome_unknown=self._unknown_outcome,
+                        dispatch_inflight=self._dispatch_inflight)
 
     @staticmethod
     def _remaining_ttl(deadline_mono: float) -> float:
@@ -178,8 +244,18 @@ class MotionManager:
                 'state_history': history,
             }
         )
+        if to_state == 'execution_unknown':
+            self._execution_inhibited = True
+            self._unknown_outcome = True
+        elif to_state == 'stopped' and not self._unknown_outcome:
+            self._execution_inhibited = False
         self._active = None if to_state in TERMINAL_LIFECYCLE_STATES else updated
         if to_state in TERMINAL_LIFECYCLE_STATES:
+            if self._lease_release_pending and not self._execution_inhibited:
+                self._lease_token = None
+                self._lease_owner = None
+                self._lease_epoch = None
+                self._lease_release_pending = False
             self._history.appendleft(updated)
             self._mock_sim_modes.pop(cmd.command_id, None)
             self._exec_start_joints = None
@@ -604,9 +680,10 @@ class MotionManager:
         )
         return checks
 
-    def request_command(self, req: MotionRequestCreate, status_snap: dict[str, Any]) -> MotionCommandRecord:
+    def request_command(self, req: MotionRequestCreate, status_snap: dict[str, Any], *, lease_token: str | None = None, epoch: int = 0) -> MotionCommandRecord:
         with self._lock:
             self._expire_if_needed()
+            self.assert_execution_lease(lease_token, epoch)
             driver = str(status_snap.get('driver') or 'unknown')
             self._ensure_command_allowed(driver, req.command_type)
 
@@ -695,9 +772,11 @@ class MotionManager:
         status_snap: dict[str, Any],
         executor,
         dispatch_allowed=None,
+        *, lease_token: str | None = None, epoch: int = 0,
     ) -> MotionCommandRecord:
         with self._lock:
             self._expire_if_needed()
+            self.assert_execution_lease(lease_token, epoch)
             if self._active is None or self._active.command_id != command_id:
                 hist = self._find_in_history(command_id)
                 if hist and hist.lifecycle_state == 'expired':
@@ -743,31 +822,9 @@ class MotionManager:
             self._exec_start_joints = tuple(float(v) for v in joints) if isinstance(joints, (list, tuple)) and len(joints) == 6 else None
 
             sim_mode = self._mock_sim_modes.get(command_id)
-            try:
-                sdk_rc = int(executor(approved, sim_mode))
-            except Exception as exc:
-                return self._transition(
-                    approved,
-                    'failed',
-                    reason=f'Driver execution raised: {exc}',
-                    execution_state='failed',
-                    actual_completion_state='failed',
-                    error_code='driver_exception',
-                    error_message=str(exc),
-                )
-
-            if sdk_rc != 0:
-                return self._transition(
-                    approved,
-                    'failed',
-                    reason=f'Driver returned nonzero SDK code {sdk_rc}.',
-                    execution_state='failed',
-                    actual_completion_state='failed',
-                    sdk_return_code=sdk_rc,
-                    error_code=f'sdk_error_{sdk_rc}',
-                    error_message=f'Driver returned code {sdk_rc}.',
-                )
-
+            seen = status_snap.get('status_generation')
+            if isinstance(seen, int):
+                self._last_seen_status_generation = max(self._last_seen_status_generation, seen)
             self._exec_started_mono = time.monotonic()
             self._last_exec_frame = status_snap.get('controller_frame')
             self._gripper_was_moving = False
@@ -775,30 +832,94 @@ class MotionManager:
             self._gripper_unconfirmed_sdk_fault = None
             start_position = status_snap.get('gripper_position_pct')
             self._gripper_start_position = (
-                float(start_position)
-                if isinstance(start_position, (int, float)) and 0 <= start_position <= 100
-                else None
+                float(start_position) if isinstance(start_position, (int, float))
+                and 0 <= start_position <= 100 else None
             )
             executing = self._transition(
-                approved,
-                'executing',
-                reason='Driver accepted command (rc=0); awaiting telemetry confirmation of arrival/stop.',
-                execution_state='executing',
-                actual_completion_state='in_progress',
-                sdk_return_code=0,
+                approved, 'executing',
+                reason='Dispatch started; awaiting driver response and fresh telemetry.',
+                execution_state='executing', actual_completion_state='in_progress',
                 progress_pct=0.0,
             )
-            if executing.command_type in ('enable', 'disable', 'reset_error', 'activate_gripper', 'reset_gripper', 'open_gripper', 'close_gripper'):
-                return self._transition(
-                    executing,
-                    'completed',
-                    reason=f'Command {executing.command_type} completed (rc=0).',
-                    execution_state='completed',
-                    actual_completion_state='confirmed',
-                    sdk_return_code=0,
-                    progress_pct=100.0,
+            self._dispatch_inflight = True
+            generation = self._execution_generation
+
+        # No state lock is held during the potentially blocking transport call.
+        with self._lock:
+            if generation != self._execution_generation:
+                self._dispatch_inflight = False
+                self._late_stop_fn = None
+                return self._active or self._find_in_history(command_id)
+        sdk_rc = None
+        error = None
+        try:
+            sdk_rc = int(executor(executing, sim_mode))
+        except Exception as exc:
+            error = exc
+        late_stop = None
+        with self._lock:
+            self._dispatch_inflight = False
+            if generation != self._execution_generation:
+                late_stop = self._late_stop_fn
+                self._late_stop_fn = None
+                self._late_stop_inflight = late_stop is not None
+                current = self._active
+                if error is not None and current and current.command_id == command_id and current.lifecycle_state == 'stop_requested':
+                    result = self._transition(
+                        current, 'execution_unknown',
+                        reason='Driver response failed after Stop was requested.',
+                        execution_state='execution_unknown', actual_completion_state='unknown',
+                        error_code='late_driver_exception', error_message=type(error).__name__,
+                    )
+                else:
+                    result = current or self._find_in_history(command_id)
+            elif error is not None or time.monotonic() - self._exec_started_mono >= self._execution_timeout(executing):
+                result = self._transition(
+                    self._active, 'execution_unknown',
+                    reason='Driver transport raised or exceeded feedback deadline.',
+                    execution_state='execution_unknown', actual_completion_state='unknown',
+                    error_code='driver_timeout_or_exception',
+                    error_message=type(error).__name__ if error is not None else 'Driver response exceeded deadline.',
                 )
-            return executing
+            elif sdk_rc != 0:
+                result = self._transition(
+                    self._active, 'failed',
+                    reason=f'Driver returned nonzero SDK code {sdk_rc}.',
+                    execution_state='failed', actual_completion_state='failed',
+                    sdk_return_code=sdk_rc, error_code=f'sdk_error_{sdk_rc}',
+                    error_message=f'Driver returned code {sdk_rc}.',
+                )
+            else:
+                current = self._active.model_copy(update={'sdk_return_code': 0})
+                self._active = current
+                if current.command_type in ('enable', 'disable', 'reset_error', 'activate_gripper', 'reset_gripper', 'open_gripper', 'close_gripper'):
+                    result = self._transition(
+                        current, 'completed', reason=f'Command {current.command_type} completed (rc=0).',
+                        execution_state='completed', actual_completion_state='confirmed',
+                        sdk_return_code=0, progress_pct=100.0,
+                    )
+                else:
+                    result = current
+        if late_stop is not None:
+            try:
+                rc = late_stop()
+                if rc not in (None, 0):
+                    raise RuntimeError(f'Late Stop returned code {rc}.')
+            except Exception:
+                with self._lock:
+                    self._late_stop_inflight = False
+                    current = self._active
+                    if current and current.command_id == command_id and current.lifecycle_state == 'stop_requested':
+                        result = self._transition(
+                            current, 'execution_unknown',
+                            reason='Follow-up Stop after late driver response failed.',
+                            execution_state='execution_unknown', actual_completion_state='unknown',
+                            error_code='late_stop_failed', error_message='Follow-up Stop failed.',
+                        )
+            else:
+                with self._lock:
+                    self._late_stop_inflight = False
+        return result
 
     def reject_command(self, command_id: str, reason: str = 'Operator rejected request.') -> MotionCommandRecord:
         with self._lock:
@@ -833,41 +954,92 @@ class MotionManager:
             )
 
     def request_stop(self, driver_name: str, stop_fn) -> MotionCommandRecord | None:
-        def send_stop():
-            rc = stop_fn()
-            if rc not in (None, 0):
-                raise RuntimeError(f'Software stop returned code {rc}.')
-
         with self._lock:
             self._expire_if_needed()
             self._ensure_command_allowed(driver_name, 'stop')
-            if self._active is None:
-                send_stop()
-                return None
-            if self._active.lifecycle_state in ('pending', 'approved'):
-                return self.cancel_command(self._active.command_id, reason='Cancelled by operator Stop.')
-            if self._active.lifecycle_state == 'executing':
-                self._stop_feedback_frame = None
-                stop_req = self._transition(
-                    self._active,
-                    'stop_requested',
-                    reason='Operator issued Software Stop.',
+            if self._stop_call_inflight:
+                return self._active
+            self._execution_generation += 1
+            self._execution_inhibited = True
+            self._stop_requested_at_utc = utc_now_iso()
+            self._stop_status_generation = self._last_seen_status_generation
+            self._stop_feedback_frame = None
+            self._reconcile_candidate_frame = None
+            cmd = self._active
+            if cmd and cmd.lifecycle_state in ('pending', 'approved') and not self._dispatch_inflight:
+                cancelled = self._transition(
+                    cmd, 'cancelled', reason='Cancelled by operator Stop before dispatch.',
+                    approval_state='cancelled', execution_state='not_started',
+                )
+                self._execution_inhibited = self._unknown_outcome
+                return cancelled
+            if cmd and cmd.lifecycle_state == 'executing':
+                cmd = self._transition(
+                    cmd, 'stop_requested', reason='Operator issued Software Stop.',
                     execution_state='stop_requested',
                 )
-                try:
-                    send_stop()
-                except Exception as exc:
+            self._stop_without_command = cmd is None
+            if self._dispatch_inflight:
+                self._late_stop_fn = stop_fn
+            self._stop_call_inflight = True
+        try:
+            rc = stop_fn()
+            if rc not in (None, 0):
+                raise RuntimeError(f'Software stop returned code {rc}.')
+        except Exception:
+            with self._lock:
+                self._stop_call_inflight = False
+                current = self._active
+                if current and current.lifecycle_state == 'stop_requested':
                     return self._transition(
-                        stop_req,
-                        'execution_unknown',
-                        reason=f'Stop call raised: {exc}',
-                        execution_state='execution_unknown',
-                        actual_completion_state='unknown',
-                        error_code='stop_failed',
-                        error_message=str(exc),
+                        current, 'execution_unknown', reason='Stop transport failed.',
+                        execution_state='execution_unknown', actual_completion_state='unknown',
+                        error_code='stop_failed', error_message='Software Stop transport failed.',
                     )
-                return stop_req
-            return self._active
+                self._unknown_outcome = True
+                self._execution_inhibited = True
+                return current
+        with self._lock:
+            self._stop_call_inflight = False
+            if self._unknown_outcome and cmd is not None:
+                return self._find_in_history(cmd.command_id) or self._active or cmd
+            return self._active or cmd
+
+    def mark_execution_unknown(self) -> None:
+        with self._lock:
+            self._unknown_outcome = True
+            self._execution_inhibited = True
+
+    def reconcile_execution(self, status_snap: dict[str, Any]) -> dict[str, Any]:
+        # Explicit operator reconciliation after an unknown outcome.
+        with self._lock:
+            if not self._unknown_outcome:
+                raise MotionConflictError('No unknown execution outcome requires reconciliation.')
+            if self._dispatch_inflight or self._stop_call_inflight or self._late_stop_inflight:
+                raise MotionConflictError('Transport is still in flight.')
+            if not status_snap.get('connected') or status_snap.get('stale'):
+                raise MotionConflictError('Fresh connected telemetry is required.')
+            if status_snap.get('robot_state') != 'stopped' or status_snap.get('motion_complete') is not True:
+                raise MotionConflictError('Controller has not confirmed a stationary state.')
+            if any(status_snap.get(key) not in (None, 0, False) for key in ('main_error_code', 'sub_error_code', 'emergency_stop', 'collision_detected', 'safety_stop0', 'safety_stop1')):
+                raise MotionConflictError('Controller fault or safety stop is still active.')
+            frame = status_snap.get('controller_frame')
+            if status_snap.get('driver') != 'mock':
+                if frame is None:
+                    raise MotionConflictError('Fresh controller frame is required.')
+                if self._reconcile_candidate_frame is None:
+                    self._reconcile_candidate_frame = frame
+                    raise MotionConflictError('A second fresh controller frame is required.')
+                if frame == self._reconcile_candidate_frame:
+                    raise MotionConflictError('Controller frame has not advanced.')
+            self._unknown_outcome = False
+            self._execution_inhibited = False
+            self._stop_without_command = False
+            self._lease_token = None
+            self._lease_owner = None
+            self._lease_epoch = None
+            self._lease_release_pending = False
+            return self.execution_ownership()
 
     def _compute_progress(self, cmd: MotionCommandRecord, joints: Any) -> float | None:
         if cmd.command_type not in ('move_j', 'jog') or not cmd.target.joints_deg or not self._exec_start_joints:
@@ -900,11 +1072,36 @@ class MotionManager:
             return min(self.execution_timeout_sec, self.GRIPPER_FEEDBACK_TIMEOUT_SEC)
         return self.execution_timeout_sec
 
+    def _fresh_stop_feedback(self, status_snap: dict[str, Any]) -> bool:
+        if not status_snap.get('connected') or status_snap.get('stale'):
+            return False
+        if status_snap.get('robot_state') != 'stopped' or status_snap.get('motion_complete') is not True:
+            return False
+        generation = status_snap.get('status_generation')
+        if isinstance(generation, int):
+            return generation > self._stop_status_generation
+        stamp = status_snap.get('host_received_at_utc')
+        if not stamp or not self._stop_requested_at_utc:
+            return False
+        try:
+            return datetime.fromisoformat(stamp) > datetime.fromisoformat(self._stop_requested_at_utc)
+        except (TypeError, ValueError):
+            return False
+
     def refresh_from_status(self, status_snap: dict[str, Any]) -> None:
         with self._lock:
             self._expire_if_needed()
+            generation = status_snap.get('status_generation')
+            if isinstance(generation, int) and not status_snap.get('stale'):
+                self._last_seen_status_generation = max(self._last_seen_status_generation, generation)
             cmd = self._active
+            if self._dispatch_inflight or self._late_stop_inflight or self._stop_call_inflight:
+                return
             if cmd is None:
+                if self._stop_without_command and not self._stop_call_inflight and not self._unknown_outcome:
+                    if self._fresh_stop_feedback(status_snap):
+                        self._stop_without_command = False
+                        self._execution_inhibited = False
                 return
 
             if cmd.lifecycle_state == 'pending':
@@ -968,7 +1165,7 @@ class MotionManager:
 
             if cmd.lifecycle_state == 'stop_requested':
                 frame = status_snap.get('controller_frame')
-                fresh_feedback = cmd.is_mock
+                fresh_feedback = cmd.is_mock and self._fresh_stop_feedback(status_snap)
                 if frame is not None and frame != self._last_exec_frame:
                     # The first frame may already have been cached when StopMove returned.
                     fresh_feedback = self._stop_feedback_frame is not None and frame != self._stop_feedback_frame
@@ -1122,9 +1319,15 @@ class MotionManager:
             self._transition(cmd, 'completed', reason=reason,
                              execution_state='completed', actual_completion_state='confirmed', progress_pct=100.0)
 
-    def on_disconnect(self) -> None:
+    def on_disconnect(self, late_stop_fn=None) -> None:
         with self._lock:
             self._stationary_report = None
+            self._execution_generation += 1
+            if self._dispatch_inflight and late_stop_fn is not None:
+                self._late_stop_fn = late_stop_fn
+            if self._dispatch_inflight or self._lease_owner == 'hand_guide':
+                self._unknown_outcome = True
+                self._execution_inhibited = True
             cmd = self._active
             if cmd is None:
                 return
@@ -1158,6 +1361,7 @@ class MotionManager:
             self.refresh_from_status(status_snap)
             caps = self.get_capabilities(status_snap)
             return {
+                'ownership': self.execution_ownership(),
                 'capabilities': caps.model_dump(),
                 'active_command': self._active.model_dump() if self._active else None,
                 'last_command': self._history[0].model_dump() if self._history else None,

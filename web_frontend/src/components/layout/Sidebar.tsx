@@ -9,6 +9,8 @@ import {
   MapPin,
   Settings,
   Zap,
+  Camera,
+  ListChecks,
 } from 'lucide-react';
 import { useUiStore } from '../../stores/uiStore';
 import { TeleKinLogo } from '../brand/TeleKinLogo';
@@ -25,6 +27,8 @@ const NAV_ITEMS: NavItem[] = [
   { to: '/positions', label: 'Teach Points', icon: MapPin },
   { to: '/teach-action', label: 'Teach Action', icon: ListVideo },
   { to: '/ai-mcp', label: 'AI / MCP', icon: Cpu },
+  { to: '/vision', label: 'Vision', icon: Camera },
+  { to: '/tasks', label: 'Task Control', icon: ListChecks },
   { to: '/settings', label: 'Settings', icon: Settings },
 ];
 

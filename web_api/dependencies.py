@@ -94,6 +94,8 @@ class AppContainer:
         action_manager: Any = None,
         action_runner: Any = None,
         ai_assistant: Any = None,
+        vision_service: Any = None,
+        simulated_vision_service: Any = None,
     ):
         self.config = config
         self.service = service
@@ -105,7 +107,14 @@ class AppContainer:
         self.action_manager = action_manager
         self.action_runner = action_runner
         self.ai_assistant = ai_assistant
+        self.vision_service = vision_service
+        self.simulated_vision_service = simulated_vision_service
+        self.live_plans: dict[str, tuple[str, list[float]]] = {}
         self.authorizer = CommandAuthorizer()
+        from backend.ros2_motion import ROS2MotionCoordinator
+        self.ros2_motion = ROS2MotionCoordinator(service)
+        from backend.task_service import TaskService
+        self.task_service = TaskService(service, self.ros2_motion)
         self.plan_approvals = PlanApprovalQueue(service.ttl)
         self._stop_generation = 0
         self.started_monotonic = time.monotonic()
