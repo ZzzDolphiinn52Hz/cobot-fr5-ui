@@ -52,7 +52,7 @@ describe('Task Control live camera source (M4.2b)', () => {
     fireEvent.click(button);
     await waitFor(() => expect(posts).toHaveLength(1));
     expect(posts[0].url).toBe('/api/v1/tasks/plans');
-    expect(posts[0].body).toEqual({ source: 'live', object_id: 'red_01', pick_position_m: [0.3, 0.05, 0.04], place_position_m: [0.3, -0.1, 0.04] });
+    expect(posts[0].body).toEqual({ source: 'live', object_id: 'red_01', color: 'red', pick_position_m: [0.3, 0.05, 0.04], place_position_m: [0.3, -0.1, 0.04] });
   });
 
   it.each([
@@ -88,5 +88,96 @@ describe('Task Control live camera source (M4.2b)', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Plan Task' }));
     await waitFor(() => expect(posts).toHaveLength(1));
     expect(posts[0].body).toEqual({ object_id: 'virtual_red_01', pick_position_m: [0.28, 0.08, 0.04], place_position_m: [0.3, -0.1, 0.04] });
+  });
+
+  describe('unstable camera ids (re-match by colour + position)', () => {
+    const changeTo = (id: string, position: number[]) => { snapshot = real({}, [detection({ object_id: id, base_position_m: position })]); };
+    const wait = { timeout: 4000 };
+
+    it('keeps the locked object selected and plans after its id changes but position is the same', async () => {
+      snapshot = real({}, [detection({ object_id: '42c98e93:9760:1' })]);
+      render(<TaskControl />);
+      fireEvent.change(screen.getByLabelText('Task source'), { target: { value: 'live' } });
+      await screen.findByRole('option', { name: /42c98e93:9760:1/ });
+      fireEvent.change(screen.getByDisplayValue('Select object'), { target: { value: '42c98e93:9760:1' } });
+      await screen.findByTestId('live-lock');
+      expect(screen.queryByTestId('live-rematched')).not.toBeInTheDocument();
+
+      changeTo('42c98e93:9770:1', [0.3, 0.05, 0.04]);
+      await screen.findByTestId('live-rematched', {}, wait);
+      expect(screen.getByTestId('live-matched')).toHaveTextContent('42c98e93:9770:1');
+      expect(screen.getByTestId('live-matched')).toHaveTextContent('[0.300, 0.050, 0.040]');
+      // The locked entry stays in the dropdown and stays selected although its id left the snapshot.
+      expect(screen.getByRole('option', { name: /42c98e93:9760:1 · red · locked/ })).toBeInTheDocument();
+      const button = screen.getByRole('button', { name: 'Plan Task' });
+      expect(button).toBeEnabled();
+      fireEvent.click(button);
+      await waitFor(() => expect(posts).toHaveLength(1));
+      expect(posts[0].body).toMatchObject({ source: 'live', object_id: '42c98e93:9760:1', color: 'red', pick_position_m: [0.3, 0.05, 0.04] });
+    });
+
+    it('disables Plan when the position moves more than 10 mm', async () => {
+      render(<TaskControl />);
+      fireEvent.change(screen.getByLabelText('Task source'), { target: { value: 'live' } });
+      await screen.findByRole('option', { name: /red_01/ });
+      fireEvent.change(screen.getByDisplayValue('Select object'), { target: { value: 'red_01' } });
+      await screen.findByTestId('live-lock');
+      changeTo('red_01:9781:1', [0.315, 0.05, 0.04]);
+      await waitFor(() => expect(screen.getByTestId('live-matched')).toHaveTextContent('none within 10 mm'), wait);
+      expect(screen.getByRole('button', { name: 'Plan Task' })).toBeDisabled();
+      expect(screen.getByRole('alert')).toHaveTextContent(/moved more than 10 mm/);
+      expect(screen.getByTestId('live-lock')).toHaveTextContent('[0.300, 0.050, 0.040]');
+    });
+
+    it('disables Plan when two same-colour detections are within 10 mm', async () => {
+      render(<TaskControl />);
+      fireEvent.change(screen.getByLabelText('Task source'), { target: { value: 'live' } });
+      await screen.findByRole('option', { name: /red_01/ });
+      fireEvent.change(screen.getByDisplayValue('Select object'), { target: { value: 'red_01' } });
+      await screen.findByTestId('live-lock');
+      snapshot = real({}, [detection({ object_id: 'a:1:1', base_position_m: [0.304, 0.05, 0.04] }), detection({ object_id: 'a:1:2', base_position_m: [0.296, 0.05, 0.04] })]);
+      await waitFor(() => expect(screen.getByTestId('live-matched')).toHaveTextContent('ambiguous'), wait);
+      expect(screen.getByRole('button', { name: 'Plan Task' })).toBeDisabled();
+    });
+
+    it('ignores a nearby detection of another colour', async () => {
+      render(<TaskControl />);
+      fireEvent.change(screen.getByLabelText('Task source'), { target: { value: 'live' } });
+      await screen.findByRole('option', { name: /red_01/ });
+      fireEvent.change(screen.getByDisplayValue('Select object'), { target: { value: 'red_01' } });
+      await screen.findByTestId('live-lock');
+      snapshot = real({}, [detection({ object_id: 'b:1:1', class_name: 'blue' })]);
+      await waitFor(() => expect(screen.getByTestId('live-matched')).toHaveTextContent('none within 10 mm'), wait);
+      expect(screen.getByRole('button', { name: 'Plan Task' })).toBeDisabled();
+    });
+
+    it('still blocks planning when calibration is lost after the id change', async () => {
+      render(<TaskControl />);
+      fireEvent.change(screen.getByLabelText('Task source'), { target: { value: 'live' } });
+      await screen.findByRole('option', { name: /red_01/ });
+      fireEvent.change(screen.getByDisplayValue('Select object'), { target: { value: 'red_01' } });
+      await screen.findByTestId('live-lock');
+      snapshot = real({ calibration_valid: false }, [detection({ object_id: 'red_01:9770:1' })]);
+      await waitFor(() => expect(screen.getByRole('button', { name: 'Plan Task' })).toBeDisabled(), wait);
+    });
+
+    it('shows the backend matched position and re-matched note after planning', async () => {
+      render(<TaskControl />);
+      fireEvent.change(screen.getByLabelText('Task source'), { target: { value: 'live' } });
+      await screen.findByRole('option', { name: /red_01/ });
+      fireEvent.change(screen.getByDisplayValue('Select object'), { target: { value: 'red_01' } });
+      await screen.findByTestId('live-lock');
+      vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
+        const json = (data: unknown) => new Response(JSON.stringify(data), { status: 200, headers: { 'Content-Type': 'application/json' } });
+        if (init?.method === 'POST') return json({ plan, live_match: { object_id: 'red_01:9770:1', requested_object_id: 'red_01', base_position_m: [0.304, 0.05, 0.04], distance_m: 0.004, rematched: true } });
+        if (url.includes('/tasks/execution')) return json({ execution: null });
+        return json(snapshot);
+      }));
+      fireEvent.click(screen.getByRole('button', { name: 'Plan Task' }));
+      const note = await screen.findByTestId('plan-match');
+      expect(note).toHaveTextContent('[0.304, 0.050, 0.040]');
+      expect(note).toHaveTextContent('4.0 mm');
+      expect(note).toHaveTextContent('re-matched');
+    });
   });
 });
