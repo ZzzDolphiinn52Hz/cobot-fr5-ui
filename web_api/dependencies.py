@@ -109,6 +109,7 @@ class AppContainer:
         self.ai_assistant = ai_assistant
         self.vision_service = vision_service
         self.simulated_vision_service = simulated_vision_service
+        self.live_plans: dict[str, tuple[str, list[float]]] = {}
         self.authorizer = CommandAuthorizer()
         from backend.ros2_motion import ROS2MotionCoordinator
         self.ros2_motion = ROS2MotionCoordinator(service)

@@ -87,7 +87,9 @@ def free_port():
     return port
 
 
-class SimulatedTaskApiTests(unittest.TestCase):
+class GatewayHarness:
+    """Starts the fake Gateway over HTTP and a ROS 2-driver TeleKin app against it."""
+
     def setUp(self):
         fake_m4_gateway.registry.clear()
         fake_m4_gateway.registry.update(fake_m4_gateway.new_registry())
@@ -126,6 +128,8 @@ class SimulatedTaskApiTests(unittest.TestCase):
             time.sleep(.1)
         self.fail('simulated snapshot never arrived: ' + str(data))
 
+
+class SimulatedTaskApiTests(GatewayHarness, unittest.TestCase):
     def test_source_selection_and_real_default(self):
         data = self.wait_for_sim()
         self.assertEqual((data['schema_version'], data['source'], data['frame_id']), ('0.5', 'simulated', 'base_link'))
