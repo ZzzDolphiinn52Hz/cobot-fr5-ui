@@ -5,7 +5,7 @@ import * as THREE from 'three';
  * Physical dimensions (millimeters) in the FR5 robot base frame (Z-up, robot base at Z = 0).
  * Provisional XY orientation:
  *   - 800 mm along X (red axis), 646 mm along Y (green axis)
- *   - Mounting plate sits flush with the +Y top edge, whose edge runs along the 800 mm table length.
+ *   - Mounting plate sits flush with the +Y top and +X right edges of the table (both margins 0).
  *   - Robot base, mounting plate center, and Base XYZ origin all remain at (0, 0, 0).
  */
 export const WORKBENCH_SPEC_MM = {
@@ -18,7 +18,7 @@ export const WORKBENCH_SPEC_MM = {
     sizeX: 800,
     sizeY: 646,
     heightZ: 755,
-    plateMarginRightMm: 100,
+    plateMarginRightMm: 0,
     plateMarginTopMm: 0,
   },
 } as const;
