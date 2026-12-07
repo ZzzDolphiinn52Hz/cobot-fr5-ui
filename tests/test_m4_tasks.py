@@ -22,12 +22,14 @@ class FakeGateway:
         self.fail_execute = False
         self.state = 'executing'
 
+    names = STAGES  # nine stages including the leading Home
+
     def plan(self, body):
         self.sent.append(('plan', body))
         return {'task_plan_id': 'p1', 'session_id': 'session', 'status': 'planned', 'expires_at': '2099-01-01T00:00:00Z',
-                'stages': [{'name': name, 'trajectory': [] if name in ('Grasp', 'Release') else [
+                'stages': [{'name': name, 'trajectory': [] if name in ('Home', 'Grasp', 'Release') else [
                     {'time_from_start_sec': 0, 'positions_rad': [0] * 6},
-                    {'time_from_start_sec': 1, 'positions_rad': [0.2] * 6}]} for name in STAGES]}
+                    {'time_from_start_sec': 1, 'positions_rad': [0.2] * 6}]} for name in self.names]}
 
     def execute(self, body):
         self.sent.append(('execute', body))
@@ -55,7 +57,8 @@ class TaskTests(unittest.TestCase):
 
     def test_explicit_approval_exclusive_ownership_and_cancel(self):
         plan = self.plan()
-        self.assertEqual(len(plan['stages']), 8)
+        self.assertEqual(len(plan['stages']), 9)
+        self.assertEqual(plan['stages'][0]['name'], 'Home')
         self.assertEqual([x[0] for x in self.fake.sent], ['plan'])
         self.tasks.execute('p1')
         with self.assertRaises(MotionConflictError):
@@ -82,15 +85,67 @@ class TaskTests(unittest.TestCase):
             with self.assertRaises(MotionConflictError):
                 self.plan()
 
-    def test_gateway_snake_case_stage_names(self):
+    def snake_plan(self, drop=(), mutate=None):
         original = self.fake.plan
-        def snake_plan(body):
+
+        def build(body):
             data = original(body)
+            data['stages'] = [s for s in data['stages'] if s['name'] not in drop]
             for stage in data['stages']:
                 stage['name'] = stage['name'].lower().replace('-', '_')
+            if mutate:
+                mutate(data)
             return data
-        with patch.object(self.fake, 'plan', side_effect=snake_plan):
-            self.assertEqual(self.plan()['stages'][0]['name'], 'Pre-grasp')
+        return patch.object(self.fake, 'plan', side_effect=build)
+
+    def test_gateway_snake_case_nine_stage_plan_shows_home(self):
+        with self.snake_plan():
+            stages = self.plan()['stages']
+        self.assertEqual([s['name'] for s in stages], ['Home', 'Pre-grasp', 'Approach', 'Grasp', 'Lift', 'Transfer', 'Place', 'Release', 'Retreat'])
+        self.assertEqual(stages[0]['trajectory'], [])
+
+    def test_legacy_eight_stage_plan_still_accepted(self):
+        with self.snake_plan(drop=('Home',)):
+            stages = self.plan()['stages']
+        self.assertEqual(len(stages), 8)
+        self.assertEqual(stages[0]['name'], 'Pre-grasp')
+
+    def test_home_stage_with_a_trajectory_is_accepted(self):
+        def give_home_a_path(data):
+            data['stages'][0]['trajectory'] = [{'time_from_start_sec': 0, 'positions_rad': [0] * 6}, {'time_from_start_sec': 1, 'positions_rad': [0.1] * 6}]
+        with self.snake_plan(mutate=give_home_a_path):
+            stages = self.plan()['stages']
+        self.assertEqual(stages[0]['name'], 'Home')
+        self.assertEqual(len(stages[0]['trajectory']), 2)
+        self.assertEqual(len(stages[0]['trajectory'][0]['positions_deg']), 6)
+
+    def test_stages_are_matched_by_name_not_position(self):
+        # A missing required stage must fail even though the count (8) equals the legacy plan length.
+        with self.snake_plan(drop=('Approach',)):
+            with self.assertRaises(MotionConflictError):
+                self.plan()
+        with self.snake_plan(mutate=lambda d: d['stages'][4].update(name='teleport')):
+            with self.assertRaises(MotionConflictError):
+                self.plan()
+
+    def test_rejects_duplicate_reordered_or_misplaced_stage(self):
+        with self.snake_plan(mutate=lambda d: d['stages'].append(dict(d['stages'][1]))):
+            with self.assertRaises(MotionConflictError):
+                self.plan()
+        with self.snake_plan(mutate=lambda d: d['stages'].reverse()):
+            with self.assertRaises(MotionConflictError):
+                self.plan()
+        with self.snake_plan(mutate=lambda d: d['stages'][3].update(trajectory=[{'time_from_start_sec': 0, 'positions_rad': [0] * 6}])):
+            with self.assertRaises(MotionConflictError):
+                self.plan()
+
+    def test_execution_progress_uses_display_names_including_home(self):
+        self.plan()
+        self.tasks.execute('p1')
+        with patch.object(self.fake, 'status', return_value={'execution_id': 'e1', 'status': 'executing', 'current_stage': 'pre_grasp', 'completed_stages': ['home'], 'error': None}):
+            status = self.tasks.status()
+        self.assertEqual((status['current_stage'], status['completed_stages']), ('Pre-grasp', ['Home']))
+        self.assertEqual(self.tasks.cancel()['status'], 'cancelled')
 
     def test_api_plan_execute_complete_and_cancel(self):
         cfg = load_config()

@@ -7,7 +7,22 @@ import uuid
 from backend.motion_manager import MotionConflictError
 from backend.task_gateway_client import TaskGatewayClient
 
-STAGES = ['Pre-grasp', 'Approach', 'Grasp', 'Lift', 'Transfer', 'Place', 'Release', 'Retreat']
+# Gateway plans have either the legacy 8 stages or 9 with a leading Home stage (its trajectory may be empty).
+# Stages are matched by name, never by position.
+STAGES = ['Home', 'Pre-grasp', 'Approach', 'Grasp', 'Lift', 'Transfer', 'Place', 'Release', 'Retreat']
+REQUIRED_STAGES = STAGES[1:]
+
+
+def stage_key(name):
+    return str(name).lower().replace('-', '_').replace(' ', '_')
+
+
+STAGE_BY_KEY = {stage_key(name): name for name in STAGES}
+
+
+def display_stage(name):
+    """Canonical display name for a Gateway stage name; unknown names are returned unchanged."""
+    return STAGE_BY_KEY.get(stage_key(name), name) if isinstance(name, str) else name
 ACTIVE = {'accepted', 'executing', 'cancel_requested'}
 TERMINAL = {'succeeded', 'failed', 'cancelled'}
 
@@ -37,12 +52,19 @@ class TaskService:
             if data['status'] != 'planned' or data['session_id'] != context[1] or not isinstance(data['task_plan_id'], str) or not data['task_plan_id'] or len(data['task_plan_id']) > 128:
                 raise ValueError()
             stages = data['stages']
-            if not isinstance(stages, list) or len(stages) != len(STAGES):
+            if not isinstance(stages, list):
                 raise ValueError()
-            for stage, display_name in zip(stages, STAGES):
-                if not isinstance(stage, dict) or str(stage.get('name', '')).lower().replace('-', '_').replace(' ', '_') != display_name.lower().replace('-', '_').replace(' ', '_'):
+            names = []
+            for stage in stages:
+                if not isinstance(stage, dict) or stage_key(stage.get('name', '')) not in STAGE_BY_KEY:
                     raise ValueError()
-                stage['name'] = display_name
+                stage['name'] = STAGE_BY_KEY[stage_key(stage['name'])]
+                names.append(stage['name'])
+            # Every required stage exactly once, Home optional, all in canonical order.
+            if len(set(names)) != len(names) or not set(REQUIRED_STAGES) <= set(names) \
+                    or [STAGES.index(n) for n in names] != sorted(STAGES.index(n) for n in names):
+                raise ValueError()
+            for stage in stages:
                 trajectory = stage['trajectory']
                 if not isinstance(trajectory, list) or (stage['name'] in ('Grasp', 'Release') and trajectory):
                     raise ValueError()
@@ -118,7 +140,7 @@ class TaskService:
                     return dict(self.execution)
                 if self.motion.context() != self.context:
                     raise ValueError()
-                self.execution.update(status=result['status'], current_stage=result.get('current_stage'), completed_stages=result['completed_stages'], error=result.get('error'))
+                self.execution.update(status=result['status'], current_stage=display_stage(result.get('current_stage')), completed_stages=[display_stage(n) for n in result['completed_stages']], error=result.get('error'))
                 self._settle()
                 return dict(self.execution)
         except Exception:

@@ -80,4 +80,23 @@ describe('Task Control simulated vision (M4.2a)', () => {
     expect(isSimulatedSnapshot({ ...sim(), source: 'real' })).toBe(false);
     expect(isSimulatedSnapshot(sim([object({ dimensions_m: [0.04] })]))).toBe(false);
   });
+
+  it('lists a nine-stage plan with the leading Home stage and its empty trajectory', async () => {
+    const point = (t: number) => ({ time_from_start_sec: t, positions_deg: [0, 0, 0, 0, 0, 0] });
+    const nine = { ...plan, stages: ['Home', 'Pre-grasp', 'Approach', 'Grasp', 'Lift', 'Transfer', 'Place', 'Release', 'Retreat']
+      .map(name => ({ name, trajectory: ['Home', 'Grasp', 'Release'].includes(name) ? [] : [point(0), point(1)] })) };
+    vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
+      const json = (data: unknown) => new Response(JSON.stringify(data), { status: 200, headers: { 'Content-Type': 'application/json' } });
+      if (init?.method === 'POST') return json({ plan: nine });
+      if (url.includes('source=simulated')) return json(snapshot);
+      if (url.includes('/tasks/execution')) return json({ execution: null });
+      return json({ schema_version: '0.3', source: 'telekin/mock-vision', sequence: 1, timestamp: 1, timestamp_clock: 'host', frame_id: 'camera', stale: false, calibration_valid: false, calibration_id: null, objects: [], simulation: true });
+    }));
+    render(<TaskControl />);
+    fireEvent.change(screen.getByDisplayValue('Select object'), { target: { value: 'virtual_red_01' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Plan Task' }));
+    expect(await screen.findByText('1. Home · 0 points')).toBeInTheDocument();
+    expect(screen.getByText('2. Pre-grasp · 2 points')).toBeInTheDocument();
+    expect(screen.getAllByRole('listitem')).toHaveLength(9);
+  });
 });

@@ -10,7 +10,11 @@ from typing import Literal
 
 from fastapi import FastAPI, Header, HTTPException, Request, WebSocket
 
-from backend.task_service import STAGES
+# Jetson Gateway plan: 9 snake_case stages with a leading home stage (empty trajectory). Positions are looked up by name.
+GATEWAY_STAGES = ['home', 'pre_grasp', 'approach', 'grasp', 'lift', 'transfer', 'place', 'release', 'retreat']
+GRASPED = GATEWAY_STAGES.index('grasp') + 1   # stages completed once the gripper has closed
+RELEASED = GATEWAY_STAGES.index('release')    # stages completed when release starts (object is placed)
+EMPTY_STAGES = ('home', 'grasp', 'release')
 
 app = FastAPI()
 session = str(uuid.uuid4())
@@ -35,17 +39,17 @@ def advance():
         obj = registry.get(plan.get('object_id'))
         if obj is None or item['cancelled'] or item.get('applied') == 'released':
             continue
-        index = min(int(time.monotonic() - item['start']), len(STAGES))
-        if index >= 3 and item.get('applied') is None:
+        index = min(int(time.monotonic() - item['start']), len(GATEWAY_STAGES))
+        if index >= GRASPED and item.get('applied') is None:
             obj.update(state='attached')
             obj['revision'] += 1
             item['applied'] = 'attached'
-        if index >= 7 and item.get('applied') == 'attached':
+        if index >= RELEASED and item.get('applied') == 'attached':
             obj.update(state='available', position_m=list(plan['place_position_m']), orientation_xyzw=[0., 0., 0., 1.])
             obj['revision'] += 1
             item['applied'] = 'released'
         elif item.get('applied') == 'attached':
-            f = min(max((time.monotonic() - item['start'] - 3) / 4, 0), 1)
+            f = min(max((time.monotonic() - item['start'] - GRASPED) / (RELEASED - GRASPED), 0), 1)
             a, b = item['pick'], plan['place_position_m']
             obj['position_m'] = [x + f * (y - x) for x, y in zip(a, b)]
 
@@ -130,10 +134,10 @@ async def plan(request: Request, authorization: str = Header(default='')):
         raise HTTPException(status_code=404)
     plan_id = str(uuid.uuid4())
     stages = []
-    for i, name in enumerate(STAGES):
+    for i, name in enumerate(GATEWAY_STAGES):
         start = [i * .035] * 6
         end = [(i + 1) * .035] * 6
-        trajectory = [] if name in ('Grasp', 'Release') else [{'time_from_start_sec': 0, 'positions_rad': start}, {'time_from_start_sec': 1, 'positions_rad': end}]
+        trajectory = [] if name in EMPTY_STAGES else [{'time_from_start_sec': 0, 'positions_rad': start}, {'time_from_start_sec': 1, 'positions_rad': end}]
         stages.append({'name': name, 'trajectory': trajectory})
     result = {'task_plan_id': plan_id, 'session_id': session, 'status': 'planned', 'expires_at': (datetime.now(timezone.utc) + timedelta(minutes=5)).isoformat(), 'stages': stages}
     plans[plan_id] = body
@@ -163,9 +167,9 @@ def execution(execution_id: str, authorization: str = Header(default='')):
     if item is None:
         raise HTTPException(status_code=404)
     advance()
-    index = min(int(time.monotonic() - item['start']), len(STAGES))
-    status = 'cancelled' if item['cancelled'] else 'succeeded' if index == len(STAGES) else 'executing'
-    return {'execution_id': execution_id, 'status': status, 'current_stage': STAGES[index] if index < len(STAGES) and status == 'executing' else None, 'completed_stages': STAGES[:index], 'error': None}
+    index = min(int(time.monotonic() - item['start']), len(GATEWAY_STAGES))
+    status = 'cancelled' if item['cancelled'] else 'succeeded' if index == len(GATEWAY_STAGES) else 'executing'
+    return {'execution_id': execution_id, 'status': status, 'current_stage': GATEWAY_STAGES[index] if index < len(GATEWAY_STAGES) and status == 'executing' else None, 'completed_stages': GATEWAY_STAGES[:index], 'error': None}
 
 
 @app.post('/api/v1/tasks/executions/{execution_id}/cancel')
