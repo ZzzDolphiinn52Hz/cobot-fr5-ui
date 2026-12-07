@@ -139,6 +139,10 @@ def create_app(
         vision_service = VisionClient(svc.driver, app_cfg['stale_after_sec']) if cfg['driver'] == 'ros2' else VisionService(fake=True)
         if isinstance(vision_service, VisionClient):
             vision_service.start()
+        simulated_vision = None
+        if isinstance(vision_service, VisionClient):
+            simulated_vision = VisionClient(svc.driver, app_cfg['stale_after_sec'], source='simulated')
+            simulated_vision.start()
         container = AppContainer(
             config=cfg,
             service=svc,
@@ -151,6 +155,7 @@ def create_app(
             action_runner=action_runner,
             ai_assistant=ai_assistant,
             vision_service=vision_service,
+            simulated_vision_service=simulated_vision,
         )
         app_instance.state.container = container
         ws_manager.start(asyncio.get_running_loop())
@@ -169,6 +174,8 @@ def create_app(
             telemetry.stop()
             if isinstance(vision_service, VisionClient):
                 vision_service.close()
+            if simulated_vision is not None:
+                simulated_vision.close()
             await ws_manager.close_all()
             if bridge is not None:
                 bridge.close()

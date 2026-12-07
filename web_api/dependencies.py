@@ -95,6 +95,7 @@ class AppContainer:
         action_runner: Any = None,
         ai_assistant: Any = None,
         vision_service: Any = None,
+        simulated_vision_service: Any = None,
     ):
         self.config = config
         self.service = service
@@ -107,6 +108,7 @@ class AppContainer:
         self.action_runner = action_runner
         self.ai_assistant = ai_assistant
         self.vision_service = vision_service
+        self.simulated_vision_service = simulated_vision_service
         self.authorizer = CommandAuthorizer()
         from backend.ros2_motion import ROS2MotionCoordinator
         self.ros2_motion = ROS2MotionCoordinator(service)

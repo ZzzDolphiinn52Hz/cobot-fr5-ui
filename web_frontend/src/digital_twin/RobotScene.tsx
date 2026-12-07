@@ -19,6 +19,27 @@ import { useUiStore } from '../stores/uiStore';
 import { CameraControls } from './CameraControls';
 import { RobotModel } from './RobotModel';
 import type { VisionSnapshot } from '../types/vision';
+import { useVisionSnapshot } from '../hooks/useVisionSnapshot';
+
+const OBJECT_COLORS: Record<string, string> = { red: '#ef4444', blue: '#3284FF', green: '#22c55e', yellow: '#eab308' };
+
+/**
+ * Simulated registry objects (Gateway schema 0.5), drawn exactly where the snapshot reports them: pose, carried
+ * state and placement all come from the Gateway, never inferred from the UI plan. Rendered inside the same
+ * Z-up→Y-up group as the robot so base_link coordinates and orientation_xyzw apply unchanged.
+ */
+function SimulatedObjects({ snapshot }: { snapshot: VisionSnapshot | null }) {
+  if (!snapshot || snapshot.stale) return null;
+  return <group rotation={[-Math.PI / 2, 0, 0]}>{snapshot.objects.filter((o) => o.base_position_m?.length === 3 && o.dimensions_m?.length === 3).map((obj) => {
+    const color = OBJECT_COLORS[obj.color ?? obj.class_name] ?? '#94a3b8';
+    const attached = obj.state === 'attached';
+    const [x, y, z, w] = obj.orientation_xyzw ?? [0, 0, 0, 1];
+    return <mesh key={obj.object_id} name={`sim-object-${obj.object_id}`} position={obj.base_position_m as [number, number, number]} quaternion={[x, y, z, w]}>
+      <boxGeometry args={obj.dimensions_m as [number, number, number]} />
+      <meshStandardMaterial color={color} emissive={attached ? '#00C9B7' : color} emissiveIntensity={attached ? 0.55 : 0.12} />
+    </mesh>;
+  })}</group>;
+}
 
 function VisionMarkers({ snapshot }: { snapshot: VisionSnapshot | null }) {
   if (!snapshot || snapshot.stale) return null;
@@ -130,16 +151,19 @@ export function RobotScene({
   const [meshesLoaded, setMeshesLoaded] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [vision, setVision] = useState<VisionSnapshot | null>(null);
+  const taskVisionSource = useUiStore((s) => s.taskVisionSource);
+  const { snapshot: simulatedVision } = useVisionSnapshot('simulated', taskVisionSource === 'simulated');
   const boundsRef = useRef<THREE.Box3 | null>(null);
 
   const onLoaded = useCallback(() => setMeshesLoaded(true), []);
   const onLoadError = useCallback((msg: string) => setLoadError(msg), []);
   useEffect(() => {
     let active = true;
+    if (taskVisionSource === 'simulated') { setVision(null); return undefined; }
     const poll = async () => { try { const r = await fetch('/api/v1/vision/objects'); if (r.ok && active) setVision(await r.json()); } catch { /* vision is optional */ } };
     void poll(); const timer = window.setInterval(() => void poll(), 500);
     return () => { active = false; window.clearInterval(timer); };
-  }, []);
+  }, [taskVisionSource]);
 
   const poseVisible = backendReachable && connected && !stale && meshesLoaded && !loadError;
   const isMock = driver === 'mock';
@@ -354,6 +378,7 @@ export function RobotScene({
                 />
               )}
               <VisionMarkers snapshot={vision} />
+              <SimulatedObjects snapshot={taskVisionSource === 'simulated' ? simulatedVision : null} />
               <CameraControls boundsRef={boundsRef} autoFitSignal={poseVisible} />
             </Canvas>
           </SceneErrorBoundary>

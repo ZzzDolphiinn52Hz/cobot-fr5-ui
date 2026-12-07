@@ -25,7 +25,11 @@ class TaskService:
 
     def plan(self, object_id, pick, place):
         context = self.motion.context()
-        data = self.gateway.plan({'object_id': object_id, 'pick_position_m': pick, 'place_position_m': place})
+        # Simulated objects (pick is None) are resolved by the Gateway from its registry; never send a pick XYZ.
+        body = {'object_id': object_id, 'place_position_m': place}
+        if pick is not None:
+            body['pick_position_m'] = pick
+        data = self.gateway.plan(body)
         try:
             expiry = datetime.fromisoformat(data['expires_at'].replace('Z', '+00:00'))
             if expiry.utcoffset() is None or expiry <= datetime.now(timezone.utc):
