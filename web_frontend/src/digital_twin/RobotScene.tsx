@@ -45,7 +45,7 @@ function VisionMarkers({ snapshot }: { snapshot: VisionSnapshot | null }) {
   if (!snapshot || snapshot.stale) return null;
   return <>{snapshot.objects.filter((o) => o.base_position_m && o.base_position_m.length === 3).map((obj) => {
     const p = obj.base_position_m!;
-    return <group key={obj.object_id} position={[p[0], p[2], p[1]]}>
+    return <group key={obj.object_id} position={[p[0], p[2], -p[1]]}>
       <mesh><sphereGeometry args={[0.025, 16, 16]} /><meshStandardMaterial color={obj.class_name === 'red' ? '#ef4444' : '#3284FF'} emissive={obj.class_name === 'red' ? '#7f1d1d' : '#123a78'} /></mesh>
     </group>;
   })}</>;
