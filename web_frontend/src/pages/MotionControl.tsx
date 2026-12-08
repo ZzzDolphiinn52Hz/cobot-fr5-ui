@@ -406,8 +406,13 @@ const ExistingMotionControl: React.FC = () => {
       const res = await robotApi.approveMotionRequest(id);
       setTargetDirty(false);
       setPoseDirty(false);
-      setFeedback({ tone: 'ok', msg: `Command ${id.slice(0, 8)} → ${res.command.lifecycle_state}.` });
-      addAppEvent(`Approved motion ${id}.`, 'WEB');
+      const failed = res.command.lifecycle_state === 'failed' || res.command.lifecycle_state === 'execution_unknown';
+      const detail = res.command.error_message ? ` (${res.command.error_message})` : '';
+      setFeedback({
+        tone: failed ? 'err' : 'ok',
+        msg: `Command ${id.slice(0, 8)} → ${res.command.lifecycle_state}.${detail}`,
+      });
+      addAppEvent(`Approved motion ${id} → ${res.command.lifecycle_state}${detail}.`, 'WEB');
     });
   };
 
@@ -441,6 +446,19 @@ const ExistingMotionControl: React.FC = () => {
       addAppEvent(res.message, 'WEB');
     });
   };
+
+  const handleReconcile = () => {
+    if (busy || !status.connected) return;
+    void runMutation(async () => {
+      await robotApi.reconcileExecution();
+      setFeedback({ tone: 'ok', msg: 'Execution state reconciled. Motion controls unlocked.' });
+      addAppEvent('Operator reconciled unknown execution outcome.', 'WEB');
+    });
+  };
+
+  const needsReconcile = Boolean(
+    motionState?.ownership?.execution_inhibited && motionState?.ownership?.outcome_unknown
+  );
 
   const mainErr = status.main_error_code ?? 0;
   const subErr = status.sub_error_code ?? 0;
@@ -520,6 +538,23 @@ const ExistingMotionControl: React.FC = () => {
           </div>
         </div>
       </section>
+
+      {needsReconcile && (
+        <section className="shrink-0 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-500/50 bg-amber-950/60 px-4 py-2.5 text-xs text-amber-200">
+          <span>
+            Execution paused after an unknown command outcome. Verify the robot is stationary and clear, then reconcile.
+          </span>
+          <button
+            type="button"
+            disabled={busy || !status.connected}
+            onClick={handleReconcile}
+            className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-lg bg-amber-500 px-3 text-xs font-semibold text-[#06111D] hover:bg-amber-400 disabled:cursor-not-allowed disabled:bg-[#19374D] disabled:text-[#849AAF]"
+          >
+            <ShieldCheck className="h-3.5 w-3.5" />
+            Reconcile Execution
+          </button>
+        </section>
+      )}
 
       {feedback && feedback.tone === 'ok' && (
         <div

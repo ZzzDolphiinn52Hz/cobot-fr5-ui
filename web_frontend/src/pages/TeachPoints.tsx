@@ -6,6 +6,7 @@ import {
   Pencil,
   Play,
   Plus,
+  ShieldCheck,
   Trash2,
   XCircle,
 } from 'lucide-react';
@@ -197,8 +198,16 @@ export const TeachPoints: React.FC = () => {
       });
       if (isMock || unrestrictedLimits) {
         const execRes = await robotApi.approveMotionRequest(res.command.command_id);
-        setFeedback({ tone: 'ok', msg: `Moving to "${selected.name}" (${execRes.command.lifecycle_state}).` });
-        addAppEvent(`Started direct Teach Point MoveJ "${selected.name}".`, 'WEB');
+        const failed =
+          execRes.command.lifecycle_state === 'failed' || execRes.command.lifecycle_state === 'execution_unknown';
+        const detail = execRes.command.error_message ? ` (${execRes.command.error_message})` : '';
+        setFeedback({
+          tone: failed ? 'err' : 'ok',
+          msg: failed
+            ? `Move to "${selected.name}" → ${execRes.command.lifecycle_state}.${detail}`
+            : `Moving to "${selected.name}" (${execRes.command.lifecycle_state}).`,
+        });
+        addAppEvent(`Started direct Teach Point MoveJ "${selected.name}" (${execRes.command.lifecycle_state}).`, 'WEB');
       } else {
         setFeedback({ tone: 'ok', msg: `MoveJ "${selected.name}" queued for approval.` });
         addAppEvent(`Queued Teach Point MoveJ "${selected.name}".`, 'WEB');
@@ -233,6 +242,27 @@ export const TeachPoints: React.FC = () => {
     }
   };
 
+  const handleReconcile = async () => {
+    if (mutating || !status.connected) return;
+    setMutating(true);
+    setFeedback(null);
+    try {
+      await robotApi.reconcileExecution();
+      setFeedback({ tone: 'ok', msg: 'Execution state reconciled. Teach Point replay unlocked.' });
+      addAppEvent('Operator reconciled unknown execution outcome.', 'WEB');
+      await loadMotion();
+    } catch (err) {
+      const msg = err instanceof ApiError ? `${err.code}: ${err.message}` : 'Reconciliation failed';
+      setFeedback({ tone: 'err', msg });
+    } finally {
+      setMutating(false);
+    }
+  };
+
+  const needsReconcile = Boolean(
+    motionState?.ownership?.execution_inhibited && motionState?.ownership?.outcome_unknown
+  );
+
   const setGhostJointsDeg = useUiStore((s) => s.setGhostJointsDeg);
   const showErrorAlert = useUiStore((s) => s.showErrorAlert);
   const selectedJoints = selected?.joints_deg ?? null;
@@ -246,6 +276,23 @@ export const TeachPoints: React.FC = () => {
 
   return (
     <div className="flex h-full min-h-0 flex-col gap-3 overflow-hidden">
+      {needsReconcile && (
+        <section className="shrink-0 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-500/50 bg-amber-950/60 px-4 py-2.5 text-xs text-amber-200">
+          <span>
+            Execution paused after an unknown command outcome. Verify the robot is stationary and clear, then reconcile.
+          </span>
+          <button
+            type="button"
+            disabled={mutating || !status.connected}
+            onClick={() => void handleReconcile()}
+            className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-lg bg-amber-500 px-3 text-xs font-semibold text-[#06111D] hover:bg-amber-400 disabled:cursor-not-allowed disabled:bg-[#19374D] disabled:text-[#849AAF]"
+          >
+            <ShieldCheck className="h-3.5 w-3.5" />
+            Reconcile Execution
+          </button>
+        </section>
+      )}
+
       {feedback && feedback.tone === 'ok' && (
         <div
           role="status"

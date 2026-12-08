@@ -15,6 +15,7 @@ import type {
   HealthResponse,
   JointsResponse,
   MotionCommandResponse,
+  MotionReconcileResponse,
   MotionRequestCreatePayload,
   MotionStationaryVerifyResponse,
   MotionStatusResponse,
@@ -84,6 +85,10 @@ export const robotApi = {
     }),
   verifyStationary: () =>
     requestJson<MotionStationaryVerifyResponse>('/api/v1/motion/verify-stationary', {
+      method: 'POST',
+    }),
+  reconcileExecution: () =>
+    requestJson<MotionReconcileResponse>('/api/v1/motion/reconcile', {
       method: 'POST',
     }),
   listActions: (driver?: 'mock' | 'fairino') => {

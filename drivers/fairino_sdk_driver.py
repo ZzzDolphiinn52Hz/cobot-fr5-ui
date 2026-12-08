@@ -76,6 +76,7 @@ class FairinoSDKDriver(RobotInterface):
         self.controller_version = None
         self._last_cnde_frame_cnt: int | None = None
         self._last_cnde_advance_mono: float | None = None
+        self._cnde_rx_packets: int = 0
 
     @staticmethod
     def _validate_six(values, name):
@@ -168,7 +169,6 @@ class FairinoSDKDriver(RobotInterface):
             ('sub_error_code', 'sub_code'),
             ('tool_id', 'tool'),
             ('workobject_id', 'user'),
-            ('controller_frame', 'frame_cnt'),
             ('gripper_motion_status', 'gripper_motiondone'),
             ('gripper_position_pct', 'gripper_position'),
             ('gripper_fault', 'gripper_fault'),
@@ -176,10 +176,50 @@ class FairinoSDKDriver(RobotInterface):
             raw = getattr(packet, attr, None)
             if raw is not None:
                 values[dst] = int(raw)
+        resolved_frame = self._resolve_controller_frame(packet)
+        if resolved_frame is not None:
+            values['controller_frame'] = resolved_frame
         ft = self._optional_six(packet, 'ft_sensor_data')
         if ft is not None:
             values['ft_sensor_data'] = ft
         return values
+
+    def _resolve_controller_frame(self, packet) -> int | None:
+        raw = getattr(packet, 'frame_cnt', None)
+        if raw is not None:
+            try:
+                cnt = int(raw)
+                if cnt > 0:
+                    return cnt
+            except (TypeError, ValueError):
+                pass
+        # Real FAIRINO SDK V2.3.2 DEFAULT_CNDE_STATES omits frame_cnt (stays 0), so fall back
+        # to the monotonic count of genuine CNDE output packets parsed from TCP port 20005.
+        if self._cnde_rx_packets > 0:
+            return self._cnde_rx_packets
+        if raw is not None:
+            try:
+                return int(raw)
+            except (TypeError, ValueError):
+                return None
+        return None
+
+    def _install_cnde_packet_counter(self):
+        cnde = getattr(self.robot, '_cnde_client', None)
+        parse_fn = getattr(cnde, '_parse_cnde_state_data', None)
+        if cnde is None or not callable(parse_fn) or getattr(parse_fn, '_fr5_rx_wrapped', False):
+            return
+
+        def _counted_parse(*args, **kwargs):
+            result = parse_fn(*args, **kwargs)
+            self._cnde_rx_packets += 1
+            return result
+
+        _counted_parse._fr5_rx_wrapped = True
+        try:
+            cnde._parse_cnde_state_data = _counted_parse
+        except Exception:
+            pass
 
     def _cnde_healthy(self, packet):
         err_flag = getattr(self.robot, '_com_err_flag', None)
@@ -193,13 +233,9 @@ class FairinoSDKDriver(RobotInterface):
         return bool(populated)
 
     def _observe_cnde_freshness(self, packet) -> str:
-        """Return 'cnde_frame_cnt_advancing' only if frame_cnt demonstrably advances within 2s."""
-        frame_cnt = getattr(packet, 'frame_cnt', None)
-        if frame_cnt is None:
-            return 'unknown'
-        try:
-            cnt = int(frame_cnt)
-        except (TypeError, ValueError):
+        """Return 'cnde_frame_cnt_advancing' only if frame_cnt or CNDE packet count advances within 2s."""
+        cnt = self._resolve_controller_frame(packet)
+        if cnt is None:
             return 'unknown'
         now = time.monotonic()
         if self._last_cnde_frame_cnt is not None and cnt != self._last_cnde_frame_cnt:
@@ -225,6 +261,37 @@ class FairinoSDKDriver(RobotInterface):
         except Exception:
             pass  # Metadata is optional and must not make connection fail.
 
+    def _is_sdk_rpc_wrapper(self, robot=None) -> bool:
+        target = self.robot if robot is None else robot
+        return isinstance(getattr(target, 'robot', None), xmlrpc.client.ServerProxy)
+
+    def _cnde_channel_connected(self, robot=None) -> bool:
+        target = self.robot if robot is None else robot
+        if target is None:
+            return False
+        if getattr(target, 'is_connect', True) is False:
+            return False
+        if hasattr(target, '_cnde_client'):
+            cnde_client = getattr(target, '_cnde_client', None)
+            if cnde_client is None or getattr(cnde_client, '_tcp_socket', None) is None:
+                return False
+        return True
+
+    def _wait_for_cnde_ready(self, timeout_sec: float = 0.6) -> bool:
+        deadline = time.monotonic() + max(0.0, float(timeout_sec))
+        while True:
+            if not self._cnde_channel_connected():
+                return False
+            try:
+                res = self._read_cnde_packet()
+                if isinstance(res, (list, tuple)) and len(res) == 2 and res[0] == 0 and self._cnde_healthy(res[1]):
+                    return True
+            except Exception:
+                pass
+            if time.monotonic() >= deadline:
+                return False
+            time.sleep(0.05)
+
     def connect(self):
         if self.robot is not None:
             return
@@ -236,24 +303,83 @@ class FairinoSDKDriver(RobotInterface):
                 sys.path.insert(0, str(path))
         from fairino import Robot
 
-        self.robot = Robot.RPC(self.ip, **self.rpc_kwargs)
-        self._last_cnde_frame_cnt = None
-        self._last_cnde_advance_mono = None
-        try:
-            self._read_metadata()
-            self.get_status(fast=False)
-        except Exception:
-            self.disconnect()
-            raise
+        max_cnde_attempts = 2
+        for attempt in range(max_cnde_attempts):
+            self._cnde_rx_packets = 0
+            self.robot = Robot.RPC(self.ip, **self.rpc_kwargs)
+            self._last_cnde_frame_cnt = None
+            self._last_cnde_advance_mono = None
+            self.sdk_version = None
+            self.controller_version = None
+            try:
+                if self._is_sdk_rpc_wrapper():
+                    if not self._cnde_channel_connected():
+                        self.disconnect()
+                        if attempt + 1 < max_cnde_attempts:
+                            time.sleep(0.4)
+                            continue
+                        raise SDKTransportError(
+                            f'FAIRINO CNDE real-time channel (TCP port 20005) failed to connect on {self.ip}. '
+                            'Close any other client using the FR5 controller (e.g. ROS 2 driver) and retry Connect.'
+                        )
+                    self._install_cnde_packet_counter()
+                    if not self._wait_for_cnde_ready(timeout_sec=0.6):
+                        self.disconnect()
+                        if attempt + 1 < max_cnde_attempts:
+                            time.sleep(0.4)
+                            continue
+                        raise SDKTransportError(
+                            f'FAIRINO CNDE channel on {self.ip}:20005 connected but did not deliver valid real-time state.'
+                        )
+                self._read_metadata()
+                self.get_status(fast=False)
+                return
+            except Exception:
+                self.disconnect()
+                raise
 
     def disconnect(self):
         self._last_cnde_frame_cnt = None
         self._last_cnde_advance_mono = None
+        self._cnde_rx_packets = 0
+        self.sdk_version = None
+        self.controller_version = None
         robot, self.robot = self.robot, None
         if robot is not None:
             close = getattr(robot, 'CloseRPC', None)
-            if callable(close):
-                close()
+            if callable(close) and not getattr(robot, 'reconnect_flag', False):
+                try:
+                    close()
+                except Exception:
+                    pass
+            # Vendor CloseRPC() short-circuits with -4 when RPC.is_connect is False and blocks while
+            # reconnect_flag is True; always release CNDE/UDP resources explicitly as a safety net.
+            stop_ev = getattr(robot, 'stop_event', None)
+            if hasattr(stop_ev, 'set'):
+                try:
+                    stop_ev.set()
+                except Exception:
+                    pass
+            cnde = getattr(robot, '_cnde_client', None)
+            if cnde is not None and callable(getattr(cnde, 'close', None)):
+                try:
+                    cnde.close()
+                except Exception:
+                    pass
+                try:
+                    robot._cnde_client = None
+                except Exception:
+                    pass
+            udp = getattr(robot, '_udp_client', None)
+            if udp is not None and callable(getattr(udp, 'close', None)):
+                try:
+                    udp.close()
+                except Exception:
+                    pass
+                try:
+                    robot._udp_client = None
+                except Exception:
+                    pass
 
     def get_status(self, fast=False):
         if self.robot is None:
@@ -271,7 +397,7 @@ class FairinoSDKDriver(RobotInterface):
         tcp = None
         telemetry_source = 'xmlrpc'
         controller_freshness = 'unknown'
-        sdk_proxy = isinstance(getattr(self.robot, 'robot', None), xmlrpc.client.ServerProxy)
+        sdk_proxy = self._is_sdk_rpc_wrapper()
         # The vendor wrapper waits indefinitely while its reconnect flag is set.
         # Its real-time accessor only returns this local CNDE packet.
         getter = self._read_cnde_packet if sdk_proxy else getattr(self.robot, 'GetRobotRealTimeState', None)
@@ -323,6 +449,11 @@ class FairinoSDKDriver(RobotInterface):
             else:
                 diagnostics.append('GetRobotRealTimeState is unsupported by this SDK variant.')
 
+        if sdk_proxy and not values:
+            diagnostics.append(
+                'CNDE real-time state (port 20005) unavailable; robot state/mode/servo status are unknown. '
+                'Disconnect and reconnect to restore CNDE.'
+            )
         if controller_freshness == 'unknown':
             diagnostics.append('Controller packet freshness is not exposed or static in this read.')
         mode_note = (
@@ -475,14 +606,21 @@ class FairinoSDKDriver(RobotInterface):
             raise RuntimeError('Controller must be connected before running stationary verification.')
 
         status = self.get_status(fast=False)
-        if status.robot_state not in ('stopped', None) or status.motion_complete is False:
+        if status.robot_state is None or status.motion_complete is None or status.enabled is None:
+            raise RuntimeError(
+                'Real-time controller state (CNDE port 20005) is unavailable '
+                f'(state={status.robot_state}, motion_done={status.motion_complete}, enabled={status.enabled}). '
+                'Disconnect and reconnect the FAIRINO controller before running verification.'
+            )
+        if status.robot_state != 'stopped' or status.motion_complete is not True:
             raise RuntimeError(
                 f'Robot must be stationary before verification (state={status.robot_state}, motion_done={status.motion_complete}).'
             )
 
         # 1. Check CNDE packet liveliness across 150ms
         cnde_liveliness = status.controller_freshness
-        getter = getattr(self.robot, 'GetRobotRealTimeState', None)
+        sdk_proxy = self._is_sdk_rpc_wrapper()
+        getter = self._read_cnde_packet if sdk_proxy else getattr(self.robot, 'GetRobotRealTimeState', None)
         if callable(getter):
             time.sleep(0.16)
             fast_res = getter()
@@ -584,7 +722,13 @@ class FairinoSDKDriver(RobotInterface):
             stop_note = f'Out-of-band Stop probe failed: {exc}'
 
         return {
-            'verified': bool(status.connected and stop_channel_ok),
+            'verified': bool(
+                status.connected
+                and stop_channel_ok
+                and status.robot_state == 'stopped'
+                and status.motion_complete is True
+                and status.enabled is not None
+            ),
             'checked_at_utc': datetime.now(timezone.utc).isoformat(),
             'controller_ip': self.ip,
             'joints_deg': list(status.joints_deg) if status.joints_deg else None,
@@ -600,6 +744,38 @@ class FairinoSDKDriver(RobotInterface):
             'enabled': status.enabled,
             'robot_mode': status.robot_mode,
         }
+
+    def _resolve_frame_ids(self, tool_id=None, workobject_id=None) -> tuple[int, int]:
+        """Resolve tool/workobject IDs from live CNDE active frame when omitted.
+
+        FAIRINO XML-RPC GetForwardKin/GetInverseKin always compute in the controller's
+        currently active tool and workobject frame. Passing tool=0 while the controller
+        has tool=1 active triggers SDK error 154 / controller fault 1/1.
+        """
+        active_tool = None
+        active_user = None
+        if tool_id is None or workobject_id is None:
+            try:
+                getter = (
+                    self._read_cnde_packet
+                    if self._is_sdk_rpc_wrapper()
+                    else getattr(self.robot, 'GetRobotRealTimeState', None)
+                )
+                if callable(getter):
+                    res = getter()
+                    if isinstance(res, (list, tuple)) and len(res) == 2 and res[0] == 0 and self._cnde_healthy(res[1]):
+                        pkt = res[1]
+                        raw_tool = getattr(pkt, 'tool', None)
+                        raw_user = getattr(pkt, 'user', None)
+                        if raw_tool is not None:
+                            active_tool = int(raw_tool)
+                        if raw_user is not None:
+                            active_user = int(raw_user)
+            except Exception:
+                pass
+        resolved_tool = int(tool_id) if tool_id is not None else (active_tool if active_tool is not None else 0)
+        resolved_user = int(workobject_id) if workobject_id is not None else (active_user if active_user is not None else 0)
+        return resolved_tool, resolved_user
 
     def move_joints(self, joints_deg, speed_pct: float = 10.0, **kwargs) -> int:
         if not self.physical_movej_enabled:
@@ -620,8 +796,7 @@ class FairinoSDKDriver(RobotInterface):
             if sc != 0:
                 return sc
 
-        tool_id = int(kwargs.get('tool_id') or 0)
-        user_id = int(kwargs.get('workobject_id') or 0)
+        tool_id, user_id = self._resolve_frame_ids(kwargs.get('tool_id'), kwargs.get('workobject_id'))
         blend_t = float(kwargs.get('blend_t_ms', self.blend_t_ms))
 
         # Direct bounded XML-RPC call when talking to real RPC object so Robot.py's
@@ -793,8 +968,7 @@ class FairinoSDKDriver(RobotInterface):
             if sc != 0:
                 return sc
 
-        tool_id = int(kwargs.get('tool_id') or 0)
-        user_id = int(kwargs.get('workobject_id') or 0)
+        tool_id, user_id = self._resolve_frame_ids(kwargs.get('tool_id'), kwargs.get('workobject_id'))
         blend_r = float(kwargs.get('blend_r_mm', 0.0))
 
         inner_proxy = getattr(self.robot, 'robot', None)

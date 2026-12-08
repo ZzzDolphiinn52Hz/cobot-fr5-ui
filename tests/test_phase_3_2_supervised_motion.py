@@ -6,6 +6,7 @@ import time
 import types
 import unittest
 from unittest.mock import patch
+import xmlrpc.client
 
 from fastapi.testclient import TestClient
 
@@ -13,7 +14,7 @@ from backend.config import ROOT, is_physical_movej_unlocked, load_config
 from backend.motion_manager import MotionError, MotionManager, PhysicalMotionBlockedError
 from backend.motion_models import MotionRequestCreate
 from backend.robot_service import RobotService
-from drivers.fairino_sdk_driver import FairinoSDKDriver
+from drivers.fairino_sdk_driver import FairinoSDKDriver, SDKTransportError
 from web_api.main import create_app
 
 
@@ -296,6 +297,265 @@ class Phase32SupervisedMotionTests(unittest.TestCase):
                 app_resp = client.post(f'/api/v1/motion/requests/{cmd_id}/approve')
                 self.assertEqual(app_resp.status_code, 200)
                 self.assertEqual(app_resp.json()['command']['lifecycle_state'], 'completed')
+
+    def test_connect_rejects_silent_cnde_failure_and_recovers_on_retry(self):
+        class _FakeCndeClient:
+            def __init__(self, connected: bool):
+                self._tcp_socket = object() if connected else None
+                self.closed = False
+
+            def close(self):
+                self.closed = True
+                self._tcp_socket = None
+                return 0
+
+        class _FakeRPCWrapper:
+            def __init__(self, cnde_ok: bool):
+                self.robot = xmlrpc.client.ServerProxy('http://127.0.0.1:20003')
+                self.is_connect = cnde_ok
+                self.reconnect_flag = False
+                self._com_err_flag = [0]
+                self._cnde_client = _FakeCndeClient(cnde_ok)
+                self.stop_event = threading.Event()
+                self.robot_state_pkg = types.SimpleNamespace(
+                    frame_cnt=1 if cnde_ok else 0,
+                    program_state=1 if cnde_ok else 0,
+                    robot_state=1 if cnde_ok else 0,
+                    robot_mode=0 if cnde_ok else 0,
+                    rbtEnableState=1 if cnde_ok else 0,
+                    motion_done=1 if cnde_ok else 0,
+                    EmergencyStop=0,
+                    collisionState=0,
+                    safety_stop0_state=0,
+                    safety_stop1_state=0,
+                    main_code=0,
+                    sub_code=0,
+                    tool=0,
+                    user=0,
+                    jt_cur_pos=[10.0, -85.0, -90.0, -60.0, 90.0, -45.0] if cnde_ok else [0.0] * 6,
+                    tl_cur_pos=[-100.0, 350.0, 400.0, -90.0, 0.0, 45.0] if cnde_ok else [0.0] * 6,
+                )
+
+            def GetSDKVersion(self):
+                if not self.is_connect:
+                    return -4
+                return 0, ['SDK:V2.3.2', 'Robot:V4.0.2']
+
+            def CloseRPC(self):
+                # Mirror vendor @xmlrpc_timeout returning -4 when is_connect is False
+                if not self.is_connect:
+                    return -4
+                self._cnde_client.close()
+                return 0
+
+        class _FakeBoundedProxy:
+            def __enter__(self):
+                return self
+
+            def __exit__(self, exc_type, exc, tb):
+                return False
+
+            def GetActualJointPosDegree(self, flag=1):
+                return [0, 10.0, -85.0, -90.0, -60.0, 90.0, -45.0]
+
+            def GetActualTCPPose(self, flag=1):
+                return [0, -100.0, 350.0, 400.0, -90.0, 0.0, 45.0]
+
+        # 1. Both attempts fail CNDE silently -> must raise SDKTransportError and clean up
+        created_fail: list[_FakeRPCWrapper] = []
+
+        def _rpc_always_fail(ip, **kw):
+            inst = _FakeRPCWrapper(cnde_ok=False)
+            created_fail.append(inst)
+            return inst
+
+        fake_mod_fail = types.SimpleNamespace(Robot=types.SimpleNamespace(RPC=_rpc_always_fail))
+        drv_fail = FairinoSDKDriver('192.0.2.1', read_only=False, motion_config={'physical_movej_enabled': True})
+        with patch.dict('sys.modules', {'fairino': fake_mod_fail}), patch('drivers.fairino_sdk_driver.time.sleep'):
+            with self.assertRaises(SDKTransportError) as ctx:
+                drv_fail.connect()
+        self.assertIn('20005', str(ctx.exception))
+        self.assertIsNone(drv_fail.robot)
+        self.assertEqual(len(created_fail), 2)
+        self.assertTrue(all(inst.stop_event.is_set() for inst in created_fail))
+
+        # 2. First attempt fails CNDE silently, second succeeds -> recovers cleanly
+        attempts = {'n': 0}
+
+        def _rpc_flaky(ip, **kw):
+            attempts['n'] += 1
+            return _FakeRPCWrapper(cnde_ok=attempts['n'] >= 2)
+
+        fake_mod_ok = types.SimpleNamespace(Robot=types.SimpleNamespace(RPC=_rpc_flaky))
+        drv_ok = FairinoSDKDriver('192.0.2.1', read_only=False, motion_config={'physical_movej_enabled': True})
+        with (
+            patch.dict('sys.modules', {'fairino': fake_mod_ok}),
+            patch.object(drv_ok, '_new_bounded_proxy', return_value=_FakeBoundedProxy()),
+            patch('drivers.fairino_sdk_driver.time.sleep'),
+        ):
+            drv_ok.connect()
+            st = drv_ok.get_status(fast=True)
+            self.assertTrue(st.connected)
+            self.assertEqual(st.telemetry_source, 'cnde_cache')
+            self.assertEqual(st.robot_state, 'stopped')
+            self.assertTrue(st.enabled)
+            self.assertEqual(st.sdk_version, 'SDK:V2.3.2')
+            drv_ok.disconnect()
+            self.assertIsNone(drv_ok.sdk_version)
+
+    def test_verify_stationary_rejects_missing_cnde_realtime_state(self):
+        class _XmlRpcOnlyFakeSDK(_SupervisedFakeSDK):
+            def GetRobotRealTimeState(self):
+                # Unpopulated CNDE packet -> robot_state/motion_complete/enabled all None
+                return 0, types.SimpleNamespace(program_state=0, robot_state=0, year=0)
+
+        sdk = _XmlRpcOnlyFakeSDK()
+        drv = FairinoSDKDriver('127.0.0.1', read_only=False, motion_config={'physical_movej_enabled': True})
+        drv.robot = sdk
+        with self.assertRaises(RuntimeError) as ctx:
+            drv.verify_stationary()
+        self.assertIn('CNDE port 20005', str(ctx.exception))
+
+    def test_movej_and_movel_default_to_controller_active_tool_and_workobject(self):
+        class _ActiveToolFakeSDK(_SupervisedFakeSDK):
+            def __init__(self):
+                super().__init__()
+                self.movel_calls: list[dict] = []
+
+            def GetRobotRealTimeState(self):
+                rc, pkt = super().GetRobotRealTimeState()
+                pkt.tool = 1
+                pkt.user = 2
+                return rc, pkt
+
+            def MoveL(self, desc_pos, tool, user, vel=20.0, blendR=0.0):
+                self.movel_calls.append({'desc_pos': list(desc_pos), 'tool': tool, 'user': user, 'vel': vel})
+                return 0
+
+        sdk = _ActiveToolFakeSDK()
+        drv = FairinoSDKDriver(
+            '127.0.0.1',
+            read_only=False,
+            motion_config={'physical_movej_enabled': True, 'physical_movel_enabled': True},
+        )
+        drv.robot = sdk
+
+        # When tool_id / workobject_id are omitted, driver must inherit active CNDE tool=1, user=2
+        # so MoveJ/MoveL match controller GetForwardKin/GetInverseKin instead of triggering SDK error 154.
+        rc_j = drv.move_joints([15.0, -85.0, -90.0, -60.0, 90.0, -45.0], speed_pct=10.0)
+        self.assertEqual(rc_j, 0)
+        self.assertEqual(sdk.movej_calls[-1]['tool'], 1)
+        self.assertEqual(sdk.movej_calls[-1]['user'], 2)
+
+        rc_l = drv.move_linear([-100.0, 350.0, 400.0, -90.0, 0.0, 45.0], speed_pct=10.0)
+        self.assertEqual(rc_l, 0)
+        self.assertEqual(sdk.movel_calls[-1]['tool'], 1)
+        self.assertEqual(sdk.movel_calls[-1]['user'], 2)
+
+        # Explicit tool_id=0 / workobject_id=0 still respected when explicitly provided.
+        rc_explicit = drv.move_joints([16.0, -85.0, -90.0, -60.0, 90.0, -45.0], speed_pct=10.0, tool_id=0, workobject_id=0)
+        self.assertEqual(rc_explicit, 0)
+        self.assertEqual(sdk.movej_calls[-1]['tool'], 0)
+        self.assertEqual(sdk.movej_calls[-1]['user'], 0)
+
+    def test_cnde_rx_packet_counter_advances_controller_frame_when_frame_cnt_omitted(self):
+        class _CndeClientWithParser:
+            def __init__(self, pkg):
+                self._tcp_socket = object()
+                self._pkg = pkg
+
+            def _parse_cnde_state_data(self, _data):
+                self._pkg.robot_state = 1
+                self._pkg.program_state = 1
+
+            def close(self):
+                self._tcp_socket = None
+                return 0
+
+        class _ZeroFrameCntRPC:
+            def __init__(self):
+                self.robot = xmlrpc.client.ServerProxy('http://127.0.0.1:20003')
+                self.is_connect = True
+                self.reconnect_flag = False
+                self._com_err_flag = [0]
+                self.stop_event = threading.Event()
+                self.robot_state_pkg = types.SimpleNamespace(
+                    frame_cnt=0,
+                    program_state=1,
+                    robot_state=1,
+                    robot_mode=0,
+                    rbtEnableState=1,
+                    motion_done=1,
+                    EmergencyStop=0,
+                    collisionState=0,
+                    safety_stop0_state=0,
+                    safety_stop1_state=0,
+                    main_code=0,
+                    sub_code=0,
+                    tool=1,
+                    user=0,
+                    jt_cur_pos=[10.0, -85.0, -90.0, -60.0, 90.0, -45.0],
+                    tl_cur_pos=[-100.0, 350.0, 400.0, -90.0, 0.0, 45.0],
+                )
+                self._cnde_client = _CndeClientWithParser(self.robot_state_pkg)
+
+            def GetSDKVersion(self):
+                return 0, ['SDK:V2.3.2', 'Robot:V4.0.2']
+
+            def CloseRPC(self):
+                self._cnde_client.close()
+                return 0
+
+        class _FakeProxy:
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *args):
+                return False
+
+            def GetActualJointPosDegree(self, flag=1):
+                return [0, 10.0, -85.0, -90.0, -60.0, 90.0, -45.0]
+
+            def GetActualTCPPose(self, flag=1):
+                return [0, -100.0, 350.0, 400.0, -90.0, 0.0, 45.0]
+
+        rpc = _ZeroFrameCntRPC()
+        fake_mod = types.SimpleNamespace(Robot=types.SimpleNamespace(RPC=lambda ip, **kw: rpc))
+        drv = FairinoSDKDriver('192.0.2.1', read_only=False, motion_config={'physical_movej_enabled': True})
+
+        with (
+            patch.dict('sys.modules', {'fairino': fake_mod}),
+            patch.object(drv, '_new_bounded_proxy', return_value=_FakeProxy()),
+        ):
+            drv.connect()
+            # Simulate incoming CNDE packets from CNDERecvThread while frame_cnt remains 0
+            rpc._cnde_client._parse_cnde_state_data(b'pkt1')
+            st1 = drv.get_status(fast=True)
+            rpc._cnde_client._parse_cnde_state_data(b'pkt2')
+            st2 = drv.get_status(fast=True)
+            self.assertEqual(st1.telemetry_source, 'cnde_cache')
+            self.assertEqual(st1.controller_frame, 1)
+            self.assertEqual(st2.controller_frame, 2)
+            self.assertEqual(st2.controller_freshness, 'cnde_frame_cnt_advancing')
+
+            # RobotService.reconcile_execution succeeds in a single operator click when CNDE advances
+            mgr = MotionManager(robot_id='fr5_primary', physical_movej_enabled=True)
+            svc = RobotService(drv, motion_manager=mgr)
+            mgr.mark_execution_unknown()
+
+            def _emit_packets():
+                time.sleep(0.03)
+                rpc._cnde_client._parse_cnde_state_data(b'pkt3')
+                time.sleep(0.05)
+                rpc._cnde_client._parse_cnde_state_data(b'pkt4')
+
+            t = threading.Thread(target=_emit_packets, daemon=True)
+            t.start()
+            ownership = svc.reconcile_execution()
+            t.join(timeout=1.0)
+            self.assertFalse(ownership['execution_inhibited'])
+            self.assertFalse(ownership['outcome_unknown'])
+            drv.disconnect()
 
 
 if __name__ == '__main__':

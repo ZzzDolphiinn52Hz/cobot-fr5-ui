@@ -357,19 +357,23 @@ class RobotService:
                     self.driver.stop()
                     return 0
             elif active_driver == 'fairino':
+                resolved_tool_id = cmd.target.tool_id if cmd.target.tool_id is not None else snap.get('tool_id')
+                resolved_wobj_id = (
+                    cmd.target.workobject_id if cmd.target.workobject_id is not None else snap.get('workobject_id')
+                )
                 if cmd.command_type == 'move_j' and self.motion_manager.physical_movej_enabled:
                     return self.driver.move_joints(
                         cmd.target.joints_deg,
                         speed_pct=cmd.requested_speed_pct,
-                        tool_id=cmd.target.tool_id,
-                        workobject_id=cmd.target.workobject_id,
+                        tool_id=resolved_tool_id,
+                        workobject_id=resolved_wobj_id,
                     )
                 if cmd.command_type == 'move_l' and self.motion_manager.physical_movel_enabled:
                     return self.driver.move_linear(
                         cmd.target.pose_mm_deg,
                         speed_pct=cmd.requested_speed_pct,
-                        tool_id=cmd.target.tool_id,
-                        workobject_id=cmd.target.workobject_id,
+                        tool_id=resolved_tool_id,
+                        workobject_id=resolved_wobj_id,
                     )
                 if cmd.command_type == 'jog' and self.motion_manager.physical_jog_enabled:
                     return self.driver.start_jog(
@@ -431,7 +435,26 @@ class RobotService:
     def reconcile_execution(self) -> dict:
         with self.lock:
             snap = self._fresh_status_for_motion()
-            return self.motion_manager.reconcile_execution(snap)
+            try:
+                return self.motion_manager.reconcile_execution(snap)
+            except MotionConflictError as exc:
+                if 'second fresh controller frame' not in str(exc).lower():
+                    raise
+            # Observe a genuine second advancing controller frame within a short window
+            # so a single explicit operator reconciliation succeeds when live CNDE is advancing.
+            last_exc: Exception | None = None
+            for _ in range(5):
+                time.sleep(0.06)
+                snap2 = self._fresh_status_for_motion()
+                try:
+                    return self.motion_manager.reconcile_execution(snap2)
+                except MotionConflictError as exc:
+                    last_exc = exc
+                    if 'not advanced' not in str(exc).lower():
+                        raise
+            if last_exc is not None:
+                raise last_exc
+            raise MotionConflictError('Controller frame has not advanced.')
 
     def stop_motion(self) -> dict | None:
         return self.stop_motion_oob()

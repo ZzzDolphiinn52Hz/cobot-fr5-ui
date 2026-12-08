@@ -418,12 +418,28 @@ export interface MotionCommandRecord {
   state_history: StateTransitionEntry[];
 }
 
+export interface ExecutionOwnership {
+  owner: string | null;
+  active: boolean;
+  connection_epoch: number | null;
+  execution_inhibited: boolean;
+  generation: number;
+  outcome_unknown: boolean;
+  dispatch_inflight: boolean;
+}
+
 export interface MotionStatusResponse {
   request_id: string;
+  ownership?: ExecutionOwnership;
   capabilities: MotionCapabilities;
   active_command: MotionCommandRecord | null;
   last_command: MotionCommandRecord | null;
   history: MotionCommandRecord[];
+}
+
+export interface MotionReconcileResponse {
+  request_id: string;
+  ownership: ExecutionOwnership;
 }
 
 export interface MotionCommandResponse {
