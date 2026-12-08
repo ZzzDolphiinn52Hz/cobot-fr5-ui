@@ -113,14 +113,14 @@ actions:
     wait_sec: null
   - id: step_mxe9bu7c_yggs
     type: wait
-    label: Wait 0.5s
+    label: Wait 4.0s
     joints_deg: null
     tcp_mm_deg: null
     speed_pct: 20.0
     gripper_pos_pct: null
     gripper_force_pct: 50.0
     gripper_index: 2
-    wait_sec: 0.5
+    wait_sec: 4.0
   - id: step_mxe974u8_z6t3
     type: gripper
     label: Open (0%)
@@ -133,14 +133,14 @@ actions:
     wait_sec: null
   - id: step_mxe9c659_eh70
     type: wait
-    label: Wait 2.0s
+    label: Wait 1.0s
     joints_deg: null
     tcp_mm_deg: null
     speed_pct: 20.0
     gripper_pos_pct: null
     gripper_force_pct: 50.0
     gripper_index: 2
-    wait_sec: 2.0
+    wait_sec: 1.0
   - id: step_mxe97fhw_b7yg
     type: move_j
     label: Pose 5
@@ -174,4 +174,4 @@ actions:
     gripper_index: 2
     wait_sec: null
   created_at_utc: '2026-12-08T05:22:56.582065+00:00'
-  updated_at_utc: '2026-12-08T05:28:08.994245+00:00'
+  updated_at_utc: '2026-12-08T05:44:45.444802+00:00'
