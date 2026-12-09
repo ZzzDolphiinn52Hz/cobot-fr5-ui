@@ -1,6 +1,7 @@
 import React from 'react';
 import { NavLink } from 'react-router-dom';
 import {
+  Cable,
   ChevronLeft,
   ChevronRight,
   Cpu,
@@ -29,6 +30,7 @@ const NAV_ITEMS: NavItem[] = [
   { to: '/ai-mcp', label: 'AI / MCP', icon: Cpu },
   { to: '/vision', label: 'Vision', icon: Camera },
   { to: '/tasks', label: 'Task Control', icon: ListChecks },
+  { to: '/connector', label: 'Connector', icon: Cable },
   { to: '/settings', label: 'Settings', icon: Settings },
 ];
 

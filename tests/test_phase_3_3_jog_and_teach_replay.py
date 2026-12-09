@@ -15,7 +15,7 @@ from backend.motion_models import MotionRequestCreate
 from backend.position_manager import PositionManager
 from backend.robot_service import RobotService
 from drivers.fairino_sdk_driver import FairinoSDKDriver
-from frontend.fr5_kinematics import FLANGE_OFFSET_Z_M, FR5Model, matrix_to_euler_extrinsic_xyz
+from backend.fr5_kinematics import FLANGE_OFFSET_Z_M, FR5Model, matrix_to_euler_extrinsic_xyz
 from web_api.main import create_app
 
 

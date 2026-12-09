@@ -1,0 +1,3 @@
+# Example Teach Points template.
+# Runtime teach points are stored locally in `config/saved_positions.local.yaml` (git-ignored).
+positions: []

@@ -1,0 +1,36 @@
+# Local override template for TeleKin Robotics.
+# Copy to `config/robot_config.local.yaml` (git-ignored) and edit for your cell.
+# WARNING: Never commit `*.local.yaml` files to Git. Physical motion flags MUST remain
+# false until hardware safety interlocks and site procedures are verified.
+
+driver: mock  # Options: mock | fairino | ros2
+
+fairino:
+  ip: 192.168.58.2
+  sdk_path: third_party/windows
+  rpc_kwargs: {}
+
+ros2:
+  gateway_url: http://127.0.0.1:8081
+  robot_id: fr5_primary
+
+app:
+  telemetry_hz: 10
+  slow_status_hz: 1
+  request_ttl_sec: 60
+  stale_after_sec: 3.0
+
+read_only: true
+
+motion:
+  physical_movej_enabled: false
+  physical_jog_enabled: false
+  physical_movel_enabled: false
+  physical_service_controls_enabled: false
+  unrestricted_limits: false
+  require_stationary_check: true
+  max_step_deg: 5.0
+  max_teach_step_deg: 15.0
+  max_jog_step_deg: 5.0
+  max_speed_pct: 10.0
+  command_timeout_sec: 12.0

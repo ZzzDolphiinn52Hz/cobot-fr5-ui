@@ -6,7 +6,7 @@ import math
 from pathlib import Path
 from fastapi import APIRouter, Depends, HTTPException, status
 
-from frontend.fr5_kinematics import FLANGE_OFFSET_Z_M, matrix_to_euler_extrinsic_xyz
+from backend.fr5_kinematics import FLANGE_OFFSET_Z_M, matrix_to_euler_extrinsic_xyz
 from web_api.dependencies import AppContainer, RequestContext, get_container, get_request_context
 from web_api.schemas import (
     ConnectionActionResponse,

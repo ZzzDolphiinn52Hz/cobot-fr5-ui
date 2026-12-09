@@ -32,7 +32,7 @@ from backend.position_manager import PositionManager
 from backend.robot_service import RobotService
 from backend.state_cache import RobotStateCache
 from backend.telemetry_service import HeadlessTelemetryService
-from frontend.fr5_kinematics import FR5Model
+from backend.fr5_kinematics import FR5Model
 from web_api.dependencies import AppContainer
 from web_api.routes.actions import router as actions_router
 from web_api.routes.ai import router as ai_router

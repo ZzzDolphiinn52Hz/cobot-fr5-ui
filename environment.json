@@ -1,7 +1,7 @@
 {
-  "project": "FAIRINO FR5 Control Center",
-  "phase": "4.2.1",
-  "generated_utc": "2026-12-01",
+  "project": "TeleKin Robotics (telekin-robotics)",
+  "phase": "v0.6.0-enterprise",
+  "generated_utc": "2026-12-09",
   "platform": {
     "os": "Windows",
     "tested_os": "Windows 11 64-bit (10.0.26300)",

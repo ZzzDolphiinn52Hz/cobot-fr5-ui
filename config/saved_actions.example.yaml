@@ -1,0 +1,3 @@
+# Example Teach Actions template.
+# Runtime action sequences are stored locally in `config/saved_actions.local.yaml` (git-ignored).
+actions: []

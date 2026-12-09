@@ -2,7 +2,7 @@ import tempfile
 import unittest
 from pathlib import Path
 import numpy as np
-from frontend.fr5_kinematics import FR5Model, origin, rotation
+from backend.fr5_kinematics import FR5Model, origin, rotation
 import xml.etree.ElementTree as ET
 
 class FKTests(unittest.TestCase):

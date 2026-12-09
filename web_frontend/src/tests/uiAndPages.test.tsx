@@ -20,7 +20,6 @@ vi.mock("../digital_twin/RobotScene", () => ({
 
 import { MotionControl } from "../pages/MotionControl";
 import { TeachPoints } from "../pages/TeachPoints";
-import { Gripper } from "../pages/Gripper";
 import { AIMCP } from "../pages/AIMCP";
 import { Header } from "../components/layout/Header";
 import { AppShell } from "../components/layout/AppShell";
@@ -134,7 +133,7 @@ describe("Industrial HMI Components & Safety-Locked Pages", () => {
         },
       });
     });
-    const { rerender } = render(<MotionControl />);
+    render(<MotionControl />);
     expect(
       screen.getAllByText(/FAIRINO — READ ONLY/i).length,
     ).toBeGreaterThanOrEqual(1);
@@ -155,12 +154,6 @@ describe("Industrial HMI Components & Safety-Locked Pages", () => {
     expect(
       screen.getByRole("button", { name: /Run Stationary Verification/i }),
     ).toBeEnabled();
-
-    rerender(<Gripper />);
-    const gripperButtons = screen.getAllByRole("button");
-    for (const btn of gripperButtons) {
-      expect(btn).toBeDisabled();
-    }
   });
 
   it("auto-syncs Mock MoveJ sliders to live robot joints, updates 3D ghost target, and locks Enable Servo and MoveL", () => {

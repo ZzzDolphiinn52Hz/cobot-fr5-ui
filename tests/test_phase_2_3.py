@@ -9,14 +9,11 @@ import xml.etree.ElementTree as ET
 
 import numpy as np
 
-os.environ.setdefault('QT_QPA_PLATFORM', 'offscreen')
-
-from backend.config import ROOT, load_config, make_driver
-from backend.position_manager import PositionManager
+from backend.config import ROOT
 from backend.robot_service import RobotService
 from drivers.fairino_sdk_driver import FairinoSDKDriver
 from drivers.mock_driver import MockDriver
-from frontend.fr5_kinematics import (
+from backend.fr5_kinematics import (
     FLANGE_OFFSET_Z_M,
     FR5Model,
     JointInterpolator,
@@ -27,13 +24,6 @@ from frontend.fr5_kinematics import (
     euler_rpy_to_matrix,
     matrix_to_euler_extrinsic_xyz,
 )
-
-try:
-    from PySide6.QtWidgets import QApplication
-    from frontend.main_window import MainWindow
-    from frontend.robot_view import RobotView
-except ImportError:
-    QApplication = None
 
 
 REAL_URDF = ROOT / 'assets/fairino_description/urdf/fairino5_v6.urdf'
@@ -344,172 +334,6 @@ class FastTelemetryAndConcurrencyTests(unittest.TestCase):
         self.assertEqual(errors, [])
         self.assertEqual(sdk.concurrent_calls, 0)
         self.assertEqual(sdk.write_calls, [])
-
-
-@unittest.skipIf(QApplication is None, 'PySide6 is not available to this interpreter')
-class Phase23QtSmokeTests(unittest.TestCase):
-    @classmethod
-    def setUpClass(cls):
-        cls.app = QApplication.instance() or QApplication([])
-
-    def test_mock_config_layout_presets_backpressure_and_cleanup(self):
-        cfg = load_config(ROOT / 'config/robot_config.yaml')
-        self.assertEqual(cfg['driver'], 'mock')
-        self.assertEqual(cfg['app']['telemetry_hz'], 10)
-        self.assertEqual(cfg['app']['trail_max_samples'], 300)
-
-        with tempfile.TemporaryDirectory() as tmp:
-            positions = PositionManager(Path(tmp) / 'positions.yaml')
-            service = RobotService(make_driver(cfg), cfg['app']['request_ttl_sec'], positions)
-            window = MainWindow(service, cfg['driver'], app_config=cfg['app'], enable_gl=False)
-            window.timer.stop()
-            try:
-                # 5 tabs and navigation
-                self.assertEqual(window.tabs.count(), 5)
-                window.nav.setCurrentRow(2)
-                self.assertEqual(window.page_title.text(), 'Teach Point')
-                window.nav.setCurrentRow(0)
-                self.assertEqual(window.page_title.text(), 'Dashboard')
-
-                # Gripper 3D remains disabled (missing FR5 gripper asset)
-                rv = window.dashboard_tab.robot_view
-                self.assertFalse(rv.gripper_cb.isEnabled())
-                self.assertFalse(rv._pose_visible)
-
-                # Connect + mock Home approval updates interpolator/state
-                service.connect()
-                window.render(service.get_status())
-                self.assertIsNotNone(rv.interpolator.sample(time.monotonic()))
-                pending = service.request('move_home', 'smoke')
-                service.decide(pending['id'], True)
-                window.render(service.get_status())
-                self.assertEqual(window.dashboard_tab.joints['J2'].text(), '-30.000')
-                np.testing.assert_allclose(rv.interpolator.sample(time.monotonic() + 1.0), [0, -30, 60, 0, 45, 0])
-
-                # Missing-asset RobotView does not crash
-                broken_rv = RobotView(model_path=Path(tmp) / 'does_not_exist.urdf', enable_gl=True)
-                self.assertIsNone(broken_rv.view)
-                self.assertIn('unavailable', broken_rv.banner.text().lower())
-                broken_rv.set_status(service.get_status())
-                broken_rv.fit_robot()
-                broken_rv.reset_view()
-                broken_rv._age_timer.stop()
-                broken_rv._render_timer.stop()
-                broken_rv.close()
-
-                # Teach point capture + offline FK vs SDK comparison
-                item = service.capture_position('mock_home')
-                window.teach_tab.set_positions([item])
-                window.teach_tab.table.selectRow(0)
-                window.teach_tab._compare_selected()
-                self.assertIn('fk_vs_sdk_comparison', window.teach_tab.detail.toPlainText())
-
-                # Polling backpressure skips/coalesces when worker is busy
-                def slow_op():
-                    time.sleep(0.06)
-
-                self.assertTrue(window.submit(slow_op))
-                window.next_poll = time.monotonic() - 0.1
-                window.tick()
-                self.assertGreaterEqual(window.skipped_polls, 1)
-                while not window.future.done():
-                    self.app.processEvents()
-                    time.sleep(0.005)
-                window.tick()
-
-                # Disconnect hides pose and clears stale state
-                service.disconnect()
-                window.render(service.get_status())
-                self.assertFalse(rv._pose_visible)
-                self.assertIsNone(rv.interpolator.sample(time.monotonic()))
-            finally:
-                window.close()
-
-    def test_opengl_viewport_presets_and_mesh_loading(self):
-        cfg = load_config(ROOT / 'config/robot_config.yaml')
-        service = RobotService(make_driver(cfg))
-        try:
-            rv = RobotView(enable_gl=True)
-        except Exception as exc:
-            self.skipTest(f'OpenGL viewport unavailable in offscreen environment: {exc}')
-        if rv.view is None:
-            rv._age_timer.stop()
-            rv._render_timer.stop()
-            rv.close()
-            self.skipTest(f'OpenGL context unavailable in offscreen environment: {rv.banner.text()}')
-        try:
-            self.assertEqual(len(rv.items), 7)
-            for preset in ('front', 'side', 'top', 'iso'):
-                rv.set_camera_preset(preset)
-            rv.fit_robot()
-            rv.reset_view()
-            service.connect()
-            st = service.get_status()
-            rv.set_status(st)
-            self.assertTrue(rv._pose_visible)
-            cam_before = (rv.view.opts['azimuth'], rv.view.opts['elevation'], rv.view.opts['distance'])
-            pending = service.request('move_home', 'test')
-            service.decide(pending['id'], True)
-            rv.set_status(service.get_status())
-            cam_after = (rv.view.opts['azimuth'], rv.view.opts['elevation'], rv.view.opts['distance'])
-            # Camera must not reset on telemetry updates
-            self.assertEqual(cam_before, cam_after)
-            service.disconnect()
-            rv.set_status(service.get_status())
-            self.assertFalse(rv._pose_visible)
-        finally:
-            rv._age_timer.stop()
-            rv._render_timer.stop()
-            rv.close()
-
-    def test_empty_state_expand_and_responsive_resolutions(self):
-        cfg = load_config(ROOT / 'config/robot_config.yaml')
-        service = RobotService(make_driver(cfg))
-        window = MainWindow(service, cfg['driver'], app_config=cfg['app'], enable_gl=True)
-        window.timer.stop()
-        try:
-            rv = window.dashboard_tab.robot_view
-            self.assertEqual(rv.stack.currentIndex(), 0)
-            self.assertIn('Disconnected', rv.empty_title.text())
-            self.assertFalse(window.nav.horizontalScrollBar().isVisible())
-
-            # Test responsive target resolutions without widget clipping or size overflow
-            window.show()
-            for w, h in ((1280, 720), (1366, 768), (1920, 1080), (2560, 1440)):
-                window.resize(w, h)
-                self.app.processEvents()
-                self.assertEqual(window.size().width(), w)
-                self.assertEqual(window.size().height(), h)
-                self.assertGreaterEqual(rv.flange_cb.width(), rv.flange_cb.sizeHint().width())
-                self.assertGreaterEqual(window.mode_banner.width(), window.mode_banner.sizeHint().width())
-
-            # Expand viewport hides right telemetry panel and restores on second click
-            rv.expand_btn.click()
-            self.app.processEvents()
-            self.assertFalse(window.dashboard_tab.right_panel.isVisible())
-            rv.expand_btn.click()
-            self.app.processEvents()
-            self.assertTrue(window.dashboard_tab.right_panel.isVisible())
-
-            # Routine background status polls must not disable/flicker header buttons
-            service.connect()
-            window.render(service.get_status())
-            self.assertTrue(window.disconnect_btn.isEnabled())
-            self.assertTrue(window.refresh_btn.isEnabled())
-            def slow_poll(*_):
-                time.sleep(0.04)
-                return service.get_status()
-            self.assertTrue(window.submit(slow_poll, kind='status'))
-            self.assertTrue(window.disconnect_btn.isEnabled())
-            self.assertTrue(window.refresh_btn.isEnabled())
-            while not window.future.done():
-                self.app.processEvents()
-                time.sleep(0.005)
-            window.tick()
-            self.assertTrue(window.disconnect_btn.isEnabled())
-            self.assertTrue(window.refresh_btn.isEnabled())
-        finally:
-            window.close()
 
 
 if __name__ == '__main__':

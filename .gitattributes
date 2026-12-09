@@ -1,0 +1,15 @@
+# Normalize line endings across Windows workstations and Linux/Jetson hosts
+* text=auto eol=lf
+
+# Windows PowerShell & batch scripts use CRLF
+*.ps1 text eol=crlf
+*.bat text eol=crlf
+*.cmd text eol=crlf
+
+# Binary assets
+*.STL binary
+*.stl binary
+*.woff2 binary
+*.png binary
+*.jpg binary
+*.ico binary

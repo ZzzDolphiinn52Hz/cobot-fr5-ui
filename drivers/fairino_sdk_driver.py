@@ -9,7 +9,7 @@ import xmlrpc.client
 from pathlib import Path
 from typing import Any
 
-from frontend.fr5_kinematics import FLANGE_OFFSET_Z_M, compare_fk_vs_sdk_pose
+from backend.fr5_kinematics import FLANGE_OFFSET_Z_M, compare_fk_vs_sdk_pose
 from interfaces.robot_interface import RobotInterface, RobotStatus
 
 

@@ -12,7 +12,7 @@ from backend.plan_approval import PlanApprovalQueue
 from backend.robot_service import RobotService
 from backend.state_cache import RobotStateCache
 from backend.telemetry_service import HeadlessTelemetryService
-from frontend.fr5_kinematics import FR5Model
+from backend.fr5_kinematics import FR5Model
 
 
 LOCALHOST_CLIENTS = {'127.0.0.1', '::1', 'localhost', 'testclient'}
